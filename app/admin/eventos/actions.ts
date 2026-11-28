@@ -70,7 +70,7 @@ export async function crearEvento(formData: FormData) {
   if (error) throw new Error(error.message);
 
   revalidatePath("/admin/eventos");
-  revalidatePath("/eventos");
+  revalidatePath("/noticias"); // la Agenda vive en la portada de Noticias
   redirect("/admin/eventos");
 }
 
@@ -138,7 +138,7 @@ export async function actualizarEvento(id: string, formData: FormData) {
 
   revalidatePath("/admin/eventos");
   revalidatePath(`/admin/eventos/${id}/editar`);
-  revalidatePath("/eventos");
+  revalidatePath("/noticias"); // la Agenda vive en la portada de Noticias
   redirect("/admin/eventos");
 }
 
@@ -170,5 +170,5 @@ export async function eliminarEvento(id: string) {
   if (error) throw new Error(error.message);
 
   revalidatePath("/admin/eventos");
-  revalidatePath("/eventos");
+  revalidatePath("/noticias"); // la Agenda vive en la portada de Noticias
 }

@@ -9,14 +9,15 @@ const BASE_URL = SITE_URL;
 export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [{ data: lugares }, { data: eventos }] = await Promise.all([
+  const [{ data: lugares }, { data: eventos }, { data: articulos }] = await Promise.all([
     supabasePublic.from("lugares").select("slug, updated_at, departamento").eq("activo", true),
     supabasePublic.from("eventos").select("slug").eq("activo", true),
+    supabasePublic.from("articulos").select("slug, updated_at").eq("publicado", true),
   ]);
 
   return [
     { url: BASE_URL, changeFrequency: "daily", priority: 1 },
-    { url: `${BASE_URL}/eventos`, changeFrequency: "daily", priority: 0.8 },
+    { url: `${BASE_URL}/noticias`, changeFrequency: "daily", priority: 0.8 },
     { url: `${BASE_URL}/capillas`, changeFrequency: "weekly", priority: 0.9 },
     { url: `${BASE_URL}/mapa`, changeFrequency: "weekly", priority: 0.6 },
     { url: `${BASE_URL}/acerca`, changeFrequency: "monthly", priority: 0.4 },
@@ -33,6 +34,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: l.updated_at ? new Date(l.updated_at) : undefined,
       changeFrequency: "weekly" as const,
       priority: 0.7,
+    })),
+    ...(articulos ?? []).map((a) => ({
+      url: `${BASE_URL}/noticias/${a.slug}`,
+      lastModified: a.updated_at ? new Date(a.updated_at) : undefined,
+      changeFrequency: "monthly" as const,
+      priority: 0.6,
     })),
     ...(eventos ?? []).map((e) => ({
       url: `${BASE_URL}/eventos/${e.slug}`,

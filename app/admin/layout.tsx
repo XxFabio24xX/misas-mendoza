@@ -15,6 +15,7 @@ import {
   Home,
   Users,
   Menu,
+  Newspaper,
   Palette,
   X,
 } from "lucide-react";
@@ -41,7 +42,8 @@ type NavItem = {
 const superAdminNavItems: NavItem[] = [
   { href: "/admin", label: "Inicio del Panel", icon: LayoutDashboard },
   { href: "/admin/capillas", label: "Capillas", icon: Church },
-  { href: "/admin/eventos", label: "Eventos", icon: Calendar },
+  { href: "/admin/noticias", label: "Noticias", icon: Newspaper },
+  { href: "/admin/eventos", label: "Agenda", icon: Calendar },
   {
     href: "/admin/voluntarios",
     label: "Voluntarios",
@@ -71,7 +73,8 @@ const superAdminNavItems: NavItem[] = [
 const adminDepartamentoNavItems: NavItem[] = [
   { href: "/admin", label: "Inicio del Panel", icon: LayoutDashboard },
   { href: "/admin/capillas", label: "Capillas", icon: Church },
-  { href: "/admin/eventos", label: "Eventos", icon: Calendar },
+  { href: "/admin/noticias", label: "Noticias", icon: Newspaper },
+  { href: "/admin/eventos", label: "Agenda", icon: Calendar },
   {
     href: "/admin/solicitudes",
     label: "Solicitudes",
@@ -89,7 +92,8 @@ const adminDepartamentoNavItems: NavItem[] = [
 const editorNavItems: NavItem[] = [
   { href: "/admin", label: "Inicio del Panel", icon: LayoutDashboard },
   { href: "/admin/capillas", label: "Capillas", icon: Church },
-  { href: "/admin/eventos", label: "Eventos", icon: Calendar },
+  { href: "/admin/noticias", label: "Noticias", icon: Newspaper },
+  { href: "/admin/eventos", label: "Agenda", icon: Calendar },
   {
     href: "/admin/mis-solicitudes",
     label: "Mis solicitudes",
@@ -101,7 +105,8 @@ const editorNavItems: NavItem[] = [
 const mobileTabs = [
   { href: "/admin", label: "Panel", icon: LayoutDashboard },
   { href: "/admin/capillas", label: "Capillas", icon: Church },
-  { href: "/admin/eventos", label: "Eventos", icon: Calendar },
+  { href: "/admin/noticias", label: "Noticias", icon: Newspaper },
+  { href: "/admin/eventos", label: "Agenda", icon: Calendar },
 ];
 
 export default function AdminLayout({

@@ -6,7 +6,7 @@ import { hrefConFiltrosCompartidos } from "@/lib/nav-filtros";
 
 const navLinks = [
   { href: "/", label: "Inicio" },
-  { href: "/eventos", label: "Eventos" },
+  { href: "/noticias", label: "Noticias" },
   { href: "/mapa", label: "Mapa" },
   { href: "/acerca", label: "Acerca" },
   { href: "/contacto", label: "Contacto" },
@@ -30,7 +30,10 @@ export function HeaderNav() {
   return (
     <nav className="hidden items-center gap-8 md:flex">
       {navLinks.map(({ href, label }) => {
-        const isActive = href === "/" ? pathname === "/" : pathname.startsWith(href);
+        const isActive =
+          href === "/"
+            ? pathname === "/"
+            : pathname.startsWith(href) || (href === "/noticias" && pathname.startsWith("/eventos"));
         return (
           <Link
             key={href}
