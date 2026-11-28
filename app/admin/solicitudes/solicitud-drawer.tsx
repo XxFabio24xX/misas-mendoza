@@ -6,6 +6,8 @@ import { es } from "date-fns/locale";
 import { X } from "lucide-react";
 import { DIAS_SEMANA } from "@/lib/misas-utils";
 import { tipoEventoColor, tipoEventoLabel } from "@/lib/eventos-tipos";
+import { SECCION_ETIQUETA, esSeccion } from "@/lib/noticias";
+import { Markdown } from "@/app/components/markdown";
 import { TIPO_BADGE, nombreSolicitud, type Solicitud } from "./solicitudes-list";
 
 const texto = (v: unknown): string | null =>
@@ -282,6 +284,43 @@ function DetalleEvento({ datos }: { datos: Record<string, unknown> }) {
   );
 }
 
+// --- Caso 4: nota del diario (campo_editado === "articulo") ---
+function DetalleArticulo({ datos, baja }: { datos: Record<string, unknown>; baja: boolean }) {
+  if (baja) {
+    return (
+      <p className="text-sm text-on-surface-variant">
+        Se va a eliminar la nota &ldquo;{texto(datos.titulo) ?? "sin título"}&rdquo;.
+      </p>
+    );
+  }
+  const seccion = texto(datos.seccion);
+  const imagen = texto(datos.imagen_url);
+  return (
+    <dl className="space-y-4">
+      <Campo label="Título">{texto(datos.titulo) ?? "—"}</Campo>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Campo label="Sección">{esSeccion(seccion) ? SECCION_ETIQUETA[seccion] : "—"}</Campo>
+        <Campo label="Departamento">{texto(datos.departamento) ?? "Toda la arquidiócesis"}</Campo>
+      </div>
+      {texto(datos.bajada) && <Campo label="Bajada">{datos.bajada as string}</Campo>}
+      {imagen && (
+        <Campo label="Imagen">
+          <a href={imagen} target="_blank" rel="noopener noreferrer" className="text-primary underline">
+            Ver imagen
+          </a>
+        </Campo>
+      )}
+      {texto(datos.fuente_url) && <Campo label="Fuente">{datos.fuente_url as string}</Campo>}
+      <Campo label="Publicar al aprobar">{datos.publicado === true ? "Sí" : "No (queda como borrador)"}</Campo>
+      <Campo label="Texto">
+        <div className="mt-1 rounded-lg border border-outline-variant/50 bg-surface-container-lowest p-4">
+          <Markdown fuente={texto(datos.cuerpo) ?? ""} />
+        </div>
+      </Campo>
+    </dl>
+  );
+}
+
 export function SolicitudDrawer({
   solicitud,
   onClose,
@@ -338,6 +377,8 @@ export function SolicitudDrawer({
               <DetalleHorarioSuelto datos={datos} />
             ) : solicitud.campo_editado === "evento" ? (
               <DetalleEvento datos={datos} />
+            ) : solicitud.campo_editado === "articulo" ? (
+              <DetalleArticulo datos={datos} baja={solicitud.tipo === "baja"} />
             ) : (
               <DetalleCapilla datos={datos} />
             )}

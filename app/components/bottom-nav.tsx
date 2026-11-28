@@ -2,16 +2,22 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { Calendar, Home, Info, Map as MapIcon, User } from "lucide-react";
+import { Home, Info, Map as MapIcon, Newspaper, User } from "lucide-react";
 import { hrefConFiltrosCompartidos } from "@/lib/nav-filtros";
 
 const links = [
   { href: "/", label: "Inicio", Icon: Home },
-  { href: "/eventos", label: "Eventos", Icon: Calendar },
+  { href: "/noticias", label: "Noticias", Icon: Newspaper },
   { href: "/mapa", label: "Mapa", Icon: MapIcon },
   { href: "/acerca", label: "Acerca", Icon: Info },
   { href: "/login", label: "Perfil", Icon: User },
 ];
+
+// Las actividades de la Agenda (/eventos/[slug]) son parte de Noticias.
+function estaEnSeccion(pathname: string, href: string): boolean {
+  if (href === "/noticias" && pathname.startsWith("/eventos")) return true;
+  return pathname.startsWith(href);
+}
 
 export function BottomNav() {
   const pathname = usePathname();
@@ -35,7 +41,7 @@ export function BottomNav() {
       <div className="flex h-full items-center justify-around px-4 pb-safe">
         {links.map(({ href, label, Icon }) => {
           const isActive =
-            href === "/" ? pathname === "/" : pathname.startsWith(href);
+            href === "/" ? pathname === "/" : estaEnSeccion(pathname, href);
           return (
             <Link
               key={href}

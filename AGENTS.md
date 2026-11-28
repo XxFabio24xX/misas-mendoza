@@ -14,7 +14,7 @@ App web para horarios de misas, parroquias, capillas y santuarios católicos de 
 - **TypeScript**, **Tailwind CSS v4** (config CSS-first en `app/globals.css`, sin `tailwind.config.js`).
 - **Base de datos**: Supabase — PostgreSQL 17 + PostGIS (distancia geográfica), Auth (email/password), Storage (fotos de capillas, bucket `imagenes_capillas`).
 - **Mapa**: `react-leaflet` / Leaflet.js — siempre `dynamic import` con `{ ssr: false }` (Leaflet toca `window` en el import top-level y rompe el build en SSR si no).
-- **Testing**: Vitest — 30 tests de lógica pura en `lib/*.test.ts` (`date-dmy`, `eventos-tipos`, `ics`, `misas-utils`).
+- **Testing**: Vitest — tests de lógica pura en `lib/*.test.ts` (`date-dmy`, `eventos-tipos`, `ics`, `misas-utils`, `tiempo-liturgico`, `agenda-liturgica`, `markdown`).
 - **CI**: GitHub Actions, `.github/workflows/ci.yml` — corre lint + tests + build en cada push (job `verify`).
 - **Hosting**: Vercel (plan gratuito).
 - Otras libs: `date-fns` (+ locale `es`), `browser-image-compression`.
@@ -37,14 +37,17 @@ app/
 │   ├── acerca/page.tsx               # Server Component async: trae stats reales de Supabase
 │   ├── capilla/[slug]/page.tsx        # Detalle de capilla, generateMetadata con og:image
 │   ├── contacto/page.tsx + actions.ts   # Form público de sugerencias/reportes → tabla mensajes
-│   ├── eventos/page.tsx + [slug]/page.tsx
+│   ├── noticias/page.tsx              # Diario (ISR): portada con notas, "Hoy en la Iglesia" y Agenda (eventos)
+│   ├── noticias/[slug]/page.tsx       # Nota completa (Markdown, JSON-LD NewsArticle)
+│   ├── eventos/[slug]/page.tsx        # Detalle de una actividad de la Agenda. /eventos redirige a /noticias#agenda
 │   ├── mapa/page.tsx
 │   └── layout.tsx                    # Header + BottomNav
 ├── admin/                          # Panel — layout.tsx (client) gatea nav por rol, cada page gatea su propio acceso
 │   ├── page.tsx                      # Dashboard
 │   ├── capillas/                     # CRUD capillas: actions.ts, page.tsx, capillas-list.tsx,
 │   │                                   [id]/editar/page.tsx, [id]/horarios/page.tsx, nuevo/page.tsx
-│   ├── eventos/                      # actions.ts, page.tsx, [id]/editar, nuevo
+│   ├── eventos/                      # "Agenda" en el menú: actions.ts, page.tsx, [id]/editar, nuevo
+│   ├── noticias/                     # Notas del diario: actions.ts, page.tsx, nota-form.tsx, nueva, [id]/editar
 │   ├── mensajes/                     # actions.ts, page.tsx (filtros server-side), mensajes-list.tsx, mensaje-drawer.tsx
 │   ├── solicitudes/                  # actions.ts, page.tsx, solicitudes-list.tsx — bandeja de aprobación
 │   ├── liturgia/                     # Solo super_admin — selector del color litúrgico: actions.ts, page.tsx, selector.tsx
@@ -64,9 +67,13 @@ lib/
 ├── tiempo-liturgico.ts                 # Calendario litúrgico (Pascua, tiempos, días clave) → color de acento
 ├── liturgia-server.ts                  # getColorForzado(): color forzado desde el panel (tabla ajustes_sitio)
 ├── misas-utils.ts                      # findNextMisa, temporadaVigente, franjas horarias, normalizeText
+├── noticias.ts / noticias-server.ts    # Secciones y tipos del diario / validación y escritura de notas (server-only)
+├── agenda-liturgica.ts                 # Avisos del calendario (corona de Adviento, Inmaculada…) que aparecen solos en Noticias
+├── markdown.ts                         # Parser Markdown mínimo y seguro para el cuerpo de las notas (sin HTML crudo)
+├── imagenes.ts                         # imagenPropia(): solo imágenes de nuestro Supabase
 ├── eventos-tipos.ts, departamentos.ts, date-dmy.ts, ics.ts
 └── *.test.ts
-supabase/migrations/                 # Historial numerado 001–028. Ver advertencia — no es 100% fiel a la BD viva.
+supabase/migrations/                 # Historial numerado 001–029. Ver advertencia — no es 100% fiel a la BD viva.
 proxy.ts                             # Gate de sesión server-side para /admin/* (Next 16 "Proxy", ex-middleware)
 ```
 
@@ -76,7 +83,7 @@ proxy.ts                             # Gate de sesión server-side para /admin/*
 |---|---|---|
 | `super_admin` | Toda la arquidiócesis | Control total: CRUD directo de capillas/eventos/horarios en cualquier departamento, gestiona voluntarios, aprueba/rechaza cualquier solicitud |
 | `admin_departamento` | Su `departamento_asignado` | Edita capillas/eventos/horarios directo *en su depto*, aprueba/rechaza solicitudes de su depto |
-| `editor` | Su `departamento_asignado` | Propone cambios que requieren aprobación vía tabla `solicitudes`: alta/edición/baja de capilla, horarios sueltos en el editor avanzado (`[id]/horarios`), y alta/edición/baja de eventos. Todo lo que un editor escribe pasa por aprobación — no queda ninguna escritura directa a la BD. |
+| `editor` | Su `departamento_asignado` | Propone cambios que requieren aprobación vía tabla `solicitudes`: alta/edición/baja de capilla, horarios sueltos en el editor avanzado (`[id]/horarios`), alta/edición/baja de eventos y de notas del diario. Todo lo que un editor escribe pasa por aprobación — no queda ninguna escritura directa a la BD. |
 
 Los nombres de rol en la BD son `super_admin` / `admin_departamento` / `editor` (renombrados desde `admin` / — / `editor_departamento` en la migración 011 "roles v2"). **Nunca comparar contra los nombres viejos** — quedan strings sueltos rotos si aparecen.
 
@@ -87,11 +94,13 @@ Los nombres de rol en la BD son `super_admin` / `admin_departamento` / `editor` 
 - **`horarios`** — `lugar_id` FK, una fila por misa/actividad. `dia_semana` (0=Dom, nullable) XOR `dia_mes` (misas mensuales fijas, nullable), `hora`, `tipo_actividad`, `temporada`, `reemplaza_dia` (NOT NULL, cancela las misas normales de esa fecha), `observacion`.
 - **`eventos`** — `lugar_id` FK nullable (puede ser texto libre en `ubicacion`), `titulo`, `descripcion`, `fecha_inicio`/`fecha_fin`, `tipo` (enum `tipo_evento`), `departamento` (enum), `activo`, `slug` (auto).
 - **`mensajes`** — sugerencias y reportes de error enviados desde `/contacto` (anon puede insertar). `tipo` (enum: `sugerencia`/`error_horario`), `estado` (enum: `nuevo`/`leido`/`respondido`), `nombre`/`telefono`/`email` (nullable, puede ser anónimo), `lugar_id` nullable, `lugar_nombre`, `departamento`, `notas_internas`, `leido_por`.
-- **`solicitudes`** — `tipo` (`alta`/`baja`/`edicion`, CHECK), `estado` (`pendiente`/`aprobada`/`rechazada`, CHECK), `lugar_id` **nullable** (NULL en las de tipo `alta`, la capilla todavía no existe), `datos_propuestos` (jsonb — shape variable: campos completos de capilla para altas/ediciones de capilla, o `{ accion, horario/horario_id/datos }` para ediciones de horarios sueltos, distinguido por `campo_editado === "horarios"`), `campo_editado`, `motivo`, `motivo_rechazo`, `revisado_por`, `solicitado_por`.
+- **`solicitudes`** — `tipo` (`alta`/`baja`/`edicion`, CHECK), `estado` (`pendiente`/`aprobada`/`rechazada`, CHECK), `lugar_id` **nullable** (NULL en las de tipo `alta`, la capilla todavía no existe), `datos_propuestos` (jsonb — shape variable: campos completos de capilla para altas/ediciones de capilla, o `{ accion, horario/horario_id/datos }` para ediciones de horarios sueltos, distinguido por `campo_editado === "horarios"`; los campos del evento o de la nota cuando `campo_editado` es `"evento"` o `"articulo"`, con `evento_id`/`articulo_id` en ediciones y bajas), `campo_editado`, `motivo`, `motivo_rechazo`, `revisado_por`, `solicitado_por`.
 
 - **`ajustes_sitio`** — tabla de una sola fila (`id` boolean, siempre `true`) con ajustes globales. `color_liturgico` (`auto`/`verde`/`morado`/`rosa`/`rojo`/`blanco`, CHECK), `actualizado_por`, `updated_at`. Lectura pública (la lee el root layout con el cliente anon); solo escribe `app/admin/liturgia/actions.ts` con `supabaseAdmin`.
 
-RLS habilitada en las 7 tablas. `perfiles` solo tiene policies de `SELECT` (propio perfil, o todos si `is_super_admin()`, angostado a rol `authenticated` desde la migración 024) — todo INSERT/UPDATE/DELETE de perfiles pasa exclusivamente por Server Actions con `supabaseAdmin`.
+- **`articulos`** — notas del diario (migración 029). `slug` (auto por trigger `set_articulo_slug`), `titulo`, `bajada`, `cuerpo` (Markdown), `seccion` (`noticia`/`reflexion`/`liturgia`, CHECK), `imagen_url` (bucket `imagenes_capillas`, prefijo `noticias/`), `autor`, `fuente_url`, `departamento` (NULL = toda la arquidiócesis, solo super_admin), `destacado`, `publicado`, `publicado_at` (se fija al publicar por primera vez), `creado_por`. La RLS pública solo deja leer lo publicado; el panel lee borradores con `supabaseAdmin`.
+
+RLS habilitada en las 8 tablas. `perfiles` solo tiene policies de `SELECT` (propio perfil, o todos si `is_super_admin()`, angostado a rol `authenticated` desde la migración 024) — todo INSERT/UPDATE/DELETE de perfiles pasa exclusivamente por Server Actions con `supabaseAdmin`.
 
 ## RPCs de Supabase (verificado vía `pg_proc`)
 
@@ -102,7 +111,7 @@ RLS habilitada en las 7 tablas. `perfiles` solo tiene policies de `SELECT` (prop
 - `is_super_admin()` — función `SECURITY DEFINER` en `public` (no en `auth`). Existe para evitar recursión infinita de RLS en policies de `perfiles`. Si necesitás otro chequeo de rol dentro de una policy de la misma tabla, agregalo como función `SECURITY DEFINER`, no como subquery directa.
 - No existe ningún RPC de tipo "get_lugar_detalle" — el detalle de capilla se resuelve con un `select()` directo contra `lugares`/`horarios` desde el Server Component.
 
-## Migraciones aplicadas (001–028)
+## Migraciones aplicadas (001–029)
 
 | # | Propósito |
 |---|---|
@@ -134,6 +143,7 @@ RLS habilitada en las 7 tablas. `perfiles` solo tiene policies de `SELECT` (prop
 | 026 | Columna `estado_verificacion` en lugares + RPCs actualizadas |
 | 027 | Datos de contacto (teléfono, email, secretaría) y un horario tomados de las fichas de la Arquidiócesis. Aplicada vía script con service role; no figura en el historial de Supabase |
 | 028 | Tabla `ajustes_sitio` (color litúrgico forzado desde el panel). Aplicada a mano en el SQL Editor de Supabase |
+| 029 | Tabla `articulos` (notas del diario en /noticias) + trigger de slug. Aplicada a mano en el SQL Editor |
 
 ## Convenciones obligatorias
 
@@ -154,7 +164,7 @@ Ningún archivo `"use client"` debe importar `supabase-admin` — rompería el b
 
 **`revalidatePath`** — cada Server Action que muta datos revalida todas las rutas donde ese dato se muestra: la propia lista admin, `/admin` (dashboard), y las rutas públicas equivalentes (`/`, `/mapa`, `/capilla/[slug]`, `/eventos`). Mirar las acciones existentes en `capillas/actions.ts` como referencia antes de agregar una nueva.
 
-**Caché de páginas públicas (ISR)** — `/capilla/[slug]`, `/capillas` y `/capillas/[departamento]` se sirven desde caché (`revalidate = 3600`). Toda Server Action que cambie `lugares` u `horarios` de forma visible (incluido borrar o desactivar) tiene que llamar `revalidatePath("/capilla/[slug]", "page")` y `revalidatePath("/capillas", "layout")` (este último cubre también las páginas por departamento); si no, el cambio tarda hasta una hora en verse. No calcular en esas páginas nada que dependa de la hora actual ("próxima misa", "hoy"): quedaría congelado en la versión cacheada.
+**Caché de páginas públicas (ISR)** — `/capilla/[slug]`, `/capillas`, `/capillas/[departamento]`, `/noticias` y `/noticias/[slug]` se sirven desde caché (`revalidate = 3600`). Toda Server Action que cambie `lugares` u `horarios` de forma visible (incluido borrar o desactivar) tiene que llamar `revalidatePath("/capilla/[slug]", "page")` y `revalidatePath("/capillas", "layout")` (este último cubre también las páginas por departamento); si no, el cambio tarda hasta una hora en verse. No calcular en esas páginas nada que dependa de la hora actual ("próxima misa", "hoy"): quedaría congelado en la versión cacheada. Lo que dependa de la fecha (día litúrgico, avisos del calendario, qué actividades ya pasaron) se calcula en el navegador con `useSyncExternalStore`, reservando el espacio en el HTML del servidor para no generar saltos de layout. Las notas se revalidan con `revalidarNoticias()` (`lib/noticias-server.ts`) y los cambios de eventos revalidan `/noticias`, donde vive la Agenda.
 
 **Mapa** — siempre `dynamic import` con `{ ssr: false }` para cualquier componente que use `react-leaflet`/Leaflet.
 
@@ -164,7 +174,7 @@ Ningún archivo `"use client"` debe importar `supabase-admin` — rompería el b
 
 **Color litúrgico** — la familia `--color-primary-*` (y `--color-marcador`, para los marcadores del mapa) cambia según el atributo `data-liturgia` de `<html>`: `verde` (Tiempo Ordinario, la paleta base), `morado`, `rosa`, `rojo` y `blanco` (que se ve dorado). Lo fija un script inline en `app/layout.tsx` con el calendario de `lib/tiempo-liturgico.ts` (en el navegador, no en el servidor, porque las páginas públicas salen de caché), salvo que un super_admin lo fuerce desde `/admin/liturgia`. Ningún componente nuevo debe hardcodear el verde: usar `primary` (o `marcador` donde el fondo es siempre claro, como el popup de Leaflet). Las paletas nuevas o ajustadas tienen que mantener contraste ≥ 4.5:1 en light y dark. Manifest, og:image y el badge de Cáritas quedan verdes a propósito: son la marca.
 
-**Migraciones SQL** — usar el prefijo numérico siguiente en `supabase/migrations/` (van por 028). Escribirlas de forma idempotente cuando se pueda (`ADD COLUMN IF NOT EXISTS`, `DROP POLICY IF EXISTS`). Aplicar contra la BD real vía MCP de Supabase, no solo dejarlas en el repo — **el repo y la BD viva ya se desincronizaron una vez** (ver advertencia).
+**Migraciones SQL** — usar el prefijo numérico siguiente en `supabase/migrations/` (van por 029). Escribirlas de forma idempotente cuando se pueda (`ADD COLUMN IF NOT EXISTS`, `DROP POLICY IF EXISTS`). Aplicar contra la BD real vía MCP de Supabase, no solo dejarlas en el repo — **el repo y la BD viva ya se desincronizaron una vez** (ver advertencia).
 
 **`proxy.ts`** — único gate de sesión real para `/admin/*`. Nunca crear `middleware.ts` en paralelo (no es una convención válida en Next 16, sería un archivo muerto).
 
@@ -179,7 +189,7 @@ Ningún archivo `"use client"` debe importar `supabase-admin` — rompería el b
 | [proxy.ts](proxy.ts) | Gate de sesión server-side para `/admin/*` (Next 16 Proxy) |
 | [app/admin/layout.tsx](app/admin/layout.tsx) | Nav por rol, sidebar/drawer, auto-logout por inactividad (1h) — el gate de sesión real es `proxy.ts`, esto es solo UI |
 | [app/admin/capillas/actions.ts](app/admin/capillas/actions.ts) | El más completo: ground-truth department check, ramificación `editor` → `solicitudes` (capillas y horarios sueltos) |
-| [app/admin/solicitudes/actions.ts](app/admin/solicitudes/actions.ts) | Aprobación de solicitudes; ramifica por `campo_editado` — RPC (alta/edición de capilla), directo contra `horarios` (horarios sueltos), o directo contra `eventos` (alta/edición/baja de evento) |
+| [app/admin/solicitudes/actions.ts](app/admin/solicitudes/actions.ts) | Aprobación de solicitudes; ramifica por `campo_editado` — RPC (alta/edición de capilla), directo contra `horarios` (horarios sueltos), directo contra `eventos` (alta/edición/baja de evento), o vía `lib/noticias-server.ts` (alta/edición/baja de nota, `campo_editado === "articulo"`) |
 | [app/components/candle-loader.tsx](app/components/candle-loader.tsx) | Loader animado usado en todo el panel admin y algunas vistas públicas |
 | [app/components/animated-counter.tsx](app/components/animated-counter.tsx) | Contador que anima al entrar en viewport (usado en `/acerca`) |
 | [public/sw.js](public/sw.js) | Service worker manual (sin Workbox, ver sección Turbopack) — cache-first de assets propios, network-first de páginas |
@@ -223,7 +233,7 @@ Son genéricos y no conocen las particularidades de este repo. Cuando se invoque
 ## Lo que NO tocar sin mostrar el SQL/diff primero
 
 - **RLS policies** — no reescribir por intuición. Antes de tocar una policy, consultar `pg_policies` vía MCP para ver el estado real (el repo puede no coincidir con la BD viva) y mostrar el SQL al usuario antes de aplicarlo.
-- **Migraciones ya aplicadas** (001–028) — no editarlas retroactivamente; agregar una nueva con el número siguiente.
+- **Migraciones ya aplicadas** (001–029) — no editarlas retroactivamente; agregar una nueva con el número siguiente.
 - **`proxy.ts`** — es la única capa de gate de sesión real para `/admin/*`. No crear `middleware.ts` en paralelo.
 - **Tokens de diseño** (`app/globals.css`, `pantallas/DESIGN.md`, `pantallas/DESIGNdark.md`) — paleta "Warm Organic" sage green, no introducir colores fuera de las variables `--color-*` existentes.
 - **`SUPABASE_SERVICE_ROLE_KEY`** — solo en `lib/supabase-admin.ts`. Si algo parece necesitar la service role desde el cliente, la solución es una Server Action, no exponer la key.

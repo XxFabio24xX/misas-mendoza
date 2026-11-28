@@ -4,6 +4,21 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { revalidatePath } from "next/cache";
 import { requirePerfil, AuthError, type Perfil } from "@/lib/auth-server";
 import type { HorarioData } from "@/app/components/horarios-grid";
+import {
+  actualizarNotaEnBd,
+  borrarNotaEnBd,
+  insertarNota,
+  revalidarNoticias,
+  validarNota,
+} from "@/lib/noticias-server";
+
+async function marcarAprobada(solicitudId: string, revisor: string) {
+  await supabaseAdmin
+    .from("solicitudes")
+    .update({ estado: "aprobada", revisado_por: revisor })
+    .eq("id", solicitudId);
+  revalidatePath("/admin/solicitudes");
+}
 
 /**
  * Super admin puede gestionar cualquier solicitud; admin_departamento solo
@@ -54,6 +69,14 @@ export async function aprobarSolicitudBaja(solicitudId: string) {
     throw new Error("La solicitud ya fue resuelta.");
   }
 
+  if (solicitud.campo_editado === "articulo") {
+    const datos = solicitud.datos_propuestos as Record<string, unknown>;
+    await borrarNotaEnBd(datos.articulo_id as string);
+    await marcarAprobada(solicitudId, perfil.id);
+    revalidarNoticias();
+    return;
+  }
+
   if (solicitud.campo_editado === "evento") {
     const datos = solicitud.datos_propuestos as Record<string, unknown>;
     const { error } = await supabaseAdmin
@@ -71,7 +94,7 @@ export async function aprobarSolicitudBaja(solicitudId: string) {
 
     revalidatePath("/admin/solicitudes");
     revalidatePath("/admin/eventos");
-    revalidatePath("/eventos");
+    revalidatePath("/noticias"); // la Agenda vive en la portada de Noticias
     return;
   }
 
@@ -122,6 +145,18 @@ export async function aprobarSolicitudAlta(solicitudId: string) {
 
   const datos = solicitud.datos_propuestos as Record<string, unknown>;
 
+  if (solicitud.campo_editado === "articulo") {
+    const { data: s } = await supabaseAdmin
+      .from("solicitudes")
+      .select("solicitado_por")
+      .eq("id", solicitudId)
+      .maybeSingle();
+    await insertarNota(validarNota(datos), (s?.solicitado_por as string | null) ?? null);
+    await marcarAprobada(solicitudId, perfil.id);
+    revalidarNoticias();
+    return;
+  }
+
   if (solicitud.campo_editado === "evento") {
     const { error } = await supabaseAdmin.from("eventos").insert({
       titulo: datos.titulo,
@@ -143,7 +178,7 @@ export async function aprobarSolicitudAlta(solicitudId: string) {
 
     revalidatePath("/admin/solicitudes");
     revalidatePath("/admin/eventos");
-    revalidatePath("/eventos");
+    revalidatePath("/noticias"); // la Agenda vive en la portada de Noticias
     return;
   }
 
@@ -252,6 +287,13 @@ export async function aprobarSolicitudEdicion(solicitudId: string) {
 
   const datos = solicitud.datos_propuestos as Record<string, unknown>;
 
+  if (solicitud.campo_editado === "articulo") {
+    await actualizarNotaEnBd(datos.articulo_id as string, validarNota(datos));
+    await marcarAprobada(solicitudId, perfil.id);
+    revalidarNoticias();
+    return;
+  }
+
   if (solicitud.campo_editado === "horarios") {
     await aplicarSolicitudHorario(datos);
   } else if (solicitud.campo_editado === "evento") {
@@ -325,7 +367,7 @@ export async function aprobarSolicitudEdicion(solicitudId: string) {
   }
   if (solicitud.campo_editado === "evento") {
     revalidatePath("/admin/eventos");
-    revalidatePath("/eventos");
+    revalidatePath("/noticias"); // la Agenda vive en la portada de Noticias
   }
   revalidatePath("/capilla/[slug]", "page");
   revalidatePath("/");

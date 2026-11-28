@@ -64,6 +64,11 @@ const APROBAR_COPY: Record<
 
 export function nombreSolicitud(s: Solicitud): string {
   if (s.lugares) return s.lugares.nombre;
+  if (s.campo_editado === "articulo" || s.campo_editado === "evento") {
+    const titulo = (s.datos_propuestos as { titulo?: string } | null)?.titulo;
+    const tipo = s.campo_editado === "articulo" ? "Nota" : "Evento";
+    return titulo ? `${tipo}: ${titulo}` : tipo;
+  }
   return s.tipo === "alta" ? "Nueva capilla (alta)" : "Capilla eliminada";
 }
 

@@ -36,6 +36,9 @@ const nextConfig: NextConfig = {
       // /capilla sola no tiene página (solo /capilla/[slug]); es una URL que
       // la gente y Google prueban al recortar la ruta de una capilla.
       { source: "/capilla", destination: "/capillas", permanent: true },
+      // La pestaña Eventos pasó a ser la Agenda dentro de Noticias. El
+      // detalle /eventos/[slug] sigue existiendo.
+      { source: "/eventos", destination: "/noticias#agenda", permanent: true },
     ];
   },
   async headers() {

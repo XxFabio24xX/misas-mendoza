@@ -75,6 +75,29 @@ function primerDomingoAdviento(año: number): Date {
   return sumarDias(domingoPrevio, -21);
 }
 
+/** Fechas móviles y fijas clave del año civil `año`, como "YYYY-MM-DD". */
+export function fechasClave(año: number) {
+  const pascua = calcularPascua(año);
+  const p = (dias: number) => isoFecha(sumarDias(pascua, dias));
+  return {
+    bautismo: isoFecha(bautismoDelSeñor(año)),
+    ceniza: p(-46),
+    ramos: p(-7),
+    juevesSanto: p(-3),
+    pascua: p(0),
+    pentecostes: p(49),
+    // En Argentina Corpus Christi se celebra el domingo siguiente a la Trinidad.
+    corpus: p(63),
+    adviento: isoFecha(primerDomingoAdviento(año)),
+  };
+}
+
+/** Suma días a una fecha "YYYY-MM-DD". */
+export function sumarDiasIso(iso: string, dias: number): string {
+  const [a, m, d] = iso.split("-").map(Number);
+  return isoFecha(sumarDias(utc(a, m, d), dias));
+}
+
 function tramosDelAño(año: number): TramoLiturgico[] {
   const pascua = calcularPascua(año);
   const p = (dias: number) => isoFecha(sumarDias(pascua, dias));
