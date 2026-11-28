@@ -121,6 +121,14 @@ The color strategy relies on a low-contrast, harmonious relationship between org
 - **Secondary Background/Cards (#e9dec8):** Provides subtle depth for containerized content without requiring heavy shadows.
 - **Details/Borders (#c0c3b8):** Used for hair-line dividers and structural definition to keep the layout organized yet soft.
 
+## Liturgical accent
+The primary family follows the liturgical season via `data-liturgia` on `<html>` (see `app/globals.css`). Backgrounds stay warm cream; only the accent changes, always in muted, organic tones with ≥ 4.5:1 contrast:
+- **Ordinary Time (green):** #476254 — the base palette.
+- **Advent / Lent (purple):** #66507A
+- **Gaudete / Laetare (rose):** #8F4F66
+- **Palm Sunday, Good Friday, Pentecost (red):** #963A2F
+- **Christmas / Easter (white, shown as gold):** #755B17 — a white accent would vanish on cream.
+
 ## Typography
 We use **Geist** exclusively to achieve a precise, technical, yet highly legible look. The typographic hierarchy is built on "Editorial Spacing"—meaning larger line heights and tighter letter spacing for headlines to create a customized, high-end feel.
 
