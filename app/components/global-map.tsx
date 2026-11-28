@@ -21,7 +21,7 @@ const icon = L.divIcon({
         height: 30px;
         border-radius: 50% 50% 50% 0;
         transform: rotate(-45deg);
-        background: #476254;
+        background: var(--color-marcador);
         border: 2px solid white;
         box-shadow: 0 2px 8px rgba(0,0,0,0.25);
         display: flex;
@@ -211,7 +211,7 @@ export default function GlobalMap({ lugares, diaParam = null, horarioParam = nul
                   href={`/capilla/${lugar.slug}`}
                   // text-white!: leaflet.css's `.leaflet-container a { color: #0078A8 }`
                   // is more specific than a plain Tailwind utility and wins without it.
-                  className="mt-2 inline-block rounded-lg bg-[#476254] px-3 py-1.5 text-xs font-medium text-white! transition-colors hover:bg-[#5f7b6c]"
+                  className="mt-2 inline-block rounded-lg bg-marcador px-3 py-1.5 text-xs font-medium text-white! transition-colors hover:bg-marcador-hover"
                 >
                   Ver detalles
                 </Link>

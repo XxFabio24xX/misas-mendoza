@@ -123,6 +123,14 @@ The palette is built on "Warm Earth Dark" tones.
 - **Text Hierarchy:** High-emphasis text uses an off-white (#F2F4F3) to prevent "haloing," while secondary text uses a muted Sage (#A3ADA7).
 - **Borders:** Low-contrast dark greens are used to define edges without breaking the fluid feel of the interface.
 
+## Liturgical accent
+The primary family follows the liturgical season via `data-liturgia` on `<html>` (see `app/globals.css`). Dark variants keep the same luminous, desaturated treatment as Sage:
+- **Ordinary Time (green):** #B0CDBC — the base palette.
+- **Advent / Lent (purple):** #D3BFE6
+- **Gaudete / Laetare (rose):** #F0B3C8
+- **Palm Sunday, Good Friday, Pentecost (red):** #F6B2A6
+- **Christmas / Easter (white, shown as gold):** #E3C36F
+
 ## Typography
 The typography balances the approachable nature of **Be Vietnam Pro** with the modern, clean structure of **Plus Jakarta Sans**. 
 

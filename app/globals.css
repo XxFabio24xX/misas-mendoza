@@ -78,6 +78,11 @@
   /* Badge Cáritas */
   --color-caritas-bg: #e9dec8;
   --color-caritas-text: #476254;
+
+  /* Marcadores y popup del mapa: siempre el tono de modo claro (el popup de
+     Leaflet es blanco en ambos modos). Cambia con el color litúrgico. */
+  --color-marcador: #476254;
+  --color-marcador-hover: #5f7b6c;
 }
 
 body {
@@ -168,6 +173,139 @@ button {
   /* Badge Cáritas */
   --color-caritas-bg: #2d2416;
   --color-caritas-text: #b0cdbc;
+}
+
+/* ─── Color litúrgico ───────────────────────────────────────────────────────
+   El acento (familia primary) sigue el color del tiempo litúrgico. Lo fija
+   data-liturgia en <html> (app/layout.tsx): calculado en el navegador con
+   lib/tiempo-liturgico.ts, o forzado desde /admin/liturgia. Verde = Tiempo
+   Ordinario = los tokens de @theme/.dark; su regla acá solo sirve para
+   mostrar una muestra verde dentro de una página de otro color (el atributo
+   funciona en cualquier elemento, no solo en <html>). "blanco" se muestra
+   dorado: un acento blanco no se vería sobre el fondo crema.
+   Las reglas .dark van después para ganarle a las de modo claro. */
+[data-liturgia="verde"] {
+  --color-primary: #476254;
+  --color-surface-tint: #496457;
+  --color-primary-container: #5f7b6c;
+  --color-on-primary-container: #f5fff7;
+  --color-inverse-primary: #b0cdbd;
+  --color-primary-fixed: #ccead8;
+  --color-primary-fixed-dim: #b0cdbd;
+  --color-on-primary-fixed: #052016;
+  --color-on-primary-fixed-variant: #324c40;
+  --color-marcador: #476254;
+  --color-marcador-hover: #5f7b6c;
+}
+
+[data-liturgia="morado"] {
+  --color-primary: #66507a;
+  --color-surface-tint: #66507a;
+  --color-primary-container: #7e6892;
+  --color-on-primary-container: #fbf5ff;
+  --color-inverse-primary: #d3bfe6;
+  --color-primary-fixed: #ecdcff;
+  --color-primary-fixed-dim: #d3bfe6;
+  --color-on-primary-fixed: #210b35;
+  --color-on-primary-fixed-variant: #4d3861;
+  --color-marcador: #66507a;
+  --color-marcador-hover: #7e6892;
+}
+
+[data-liturgia="rosa"] {
+  --color-primary: #8f4f66;
+  --color-surface-tint: #8f4f66;
+  --color-primary-container: #9e5c74;
+  --color-on-primary-container: #fff5f8;
+  --color-inverse-primary: #f0b3c8;
+  --color-primary-fixed: #ffd9e4;
+  --color-primary-fixed-dim: #f0b3c8;
+  --color-on-primary-fixed: #3a0a1e;
+  --color-on-primary-fixed-variant: #723850;
+  --color-marcador: #8f4f66;
+  --color-marcador-hover: #9e5c74;
+}
+
+[data-liturgia="rojo"] {
+  --color-primary: #963a2f;
+  --color-surface-tint: #963a2f;
+  --color-primary-container: #ad5246;
+  --color-on-primary-container: #fff6f4;
+  --color-inverse-primary: #f6b2a6;
+  --color-primary-fixed: #ffdad4;
+  --color-primary-fixed-dim: #f6b2a6;
+  --color-on-primary-fixed: #3d0603;
+  --color-on-primary-fixed-variant: #7a271e;
+  --color-marcador: #963a2f;
+  --color-marcador-hover: #ad5246;
+}
+
+[data-liturgia="blanco"] {
+  --color-primary: #755b17;
+  --color-surface-tint: #755b17;
+  --color-primary-container: #836a24;
+  --color-on-primary-container: #fffaf0;
+  --color-inverse-primary: #e3c36f;
+  --color-primary-fixed: #ffe08f;
+  --color-primary-fixed-dim: #e3c36f;
+  --color-on-primary-fixed: #251a00;
+  --color-on-primary-fixed-variant: #5a4500;
+  --color-marcador: #755b17;
+  --color-marcador-hover: #836a24;
+}
+
+.dark[data-liturgia="verde"],
+.dark [data-liturgia="verde"] {
+  --color-primary: #b0cdbc;
+  --color-surface-tint: #b0cdbc;
+  --color-on-primary: #1b352a;
+  --color-primary-container: #8ba898;
+  --color-on-primary-container: #233d31;
+  --color-inverse-primary: #496456;
+  --color-primary-fixed: #cbead8;
+  --color-primary-fixed-dim: #b0cdbc;
+  --color-on-primary-fixed: #052015;
+  --color-on-primary-fixed-variant: #324c3f;
+}
+
+.dark[data-liturgia="morado"],
+.dark [data-liturgia="morado"] {
+  --color-primary: #d3bfe6;
+  --color-surface-tint: #d3bfe6;
+  --color-on-primary: #372249;
+  --color-primary-container: #ab97bf;
+  --color-on-primary-container: #2c1840;
+  --color-inverse-primary: #66507a;
+}
+
+.dark[data-liturgia="rosa"],
+.dark [data-liturgia="rosa"] {
+  --color-primary: #f0b3c8;
+  --color-surface-tint: #f0b3c8;
+  --color-on-primary: #551d33;
+  --color-primary-container: #c88ea2;
+  --color-on-primary-container: #46122a;
+  --color-inverse-primary: #8f4f66;
+}
+
+.dark[data-liturgia="rojo"],
+.dark [data-liturgia="rojo"] {
+  --color-primary: #f6b2a6;
+  --color-surface-tint: #f6b2a6;
+  --color-on-primary: #5c1610;
+  --color-primary-container: #cf8b80;
+  --color-on-primary-container: #4c100b;
+  --color-inverse-primary: #963a2f;
+}
+
+.dark[data-liturgia="blanco"],
+.dark [data-liturgia="blanco"] {
+  --color-primary: #e3c36f;
+  --color-surface-tint: #e3c36f;
+  --color-on-primary: #3d2e00;
+  --color-primary-container: #bb9e4c;
+  --color-on-primary-container: #2f2300;
+  --color-inverse-primary: #755b17;
 }
 
 @keyframes candle-flicker {

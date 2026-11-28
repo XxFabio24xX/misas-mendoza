@@ -15,6 +15,7 @@ import {
   Home,
   Users,
   Menu,
+  Palette,
   X,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
@@ -58,6 +59,12 @@ const superAdminNavItems: NavItem[] = [
     label: "Mensajes",
     icon: MessageSquare,
     tooltip: "Mensajes y reportes de la comunidad",
+  },
+  {
+    href: "/admin/liturgia",
+    label: "Color litúrgico",
+    icon: Palette,
+    tooltip: "Color de la página según el tiempo litúrgico. Visible solo para Super Admin.",
   },
 ];
 

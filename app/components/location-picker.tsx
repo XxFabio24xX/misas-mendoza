@@ -17,7 +17,7 @@ const icon = L.divIcon({
         height: 30px;
         border-radius: 50% 50% 50% 0;
         transform: rotate(-45deg);
-        background: #476254;
+        background: var(--color-marcador);
         border: 2px solid white;
         box-shadow: 0 2px 8px rgba(0,0,0,0.25);
         display: flex;
