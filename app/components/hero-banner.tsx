@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { slugDepartamento } from "@/lib/departamentos";
+import { TiempoLiturgicoChip } from "@/app/components/tiempo-liturgico-chip";
 
 // Se renderiza en el servidor (desde app/(public)/page.tsx): el h1 es el LCP de
 // la home y los links por departamento son los enlaces internos que Google ve
@@ -11,6 +12,7 @@ export default function HeroBanner({ departamentos = [] }: { departamentos?: str
       {/* Decorative blob */}
       <div className="pointer-events-none absolute -mr-8 -mt-8 right-0 top-0 h-32 w-32 rounded-bl-full bg-primary/5" />
 
+      <TiempoLiturgicoChip />
       <h1 className="relative z-10 text-2xl font-semibold text-on-surface md:text-3xl">
         Horarios de misa en Mendoza
       </h1>

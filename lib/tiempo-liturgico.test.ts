@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   calcularPascua,
   colorParaFecha,
+  describirDia,
   hoyEnMendoza,
+  hoyLocal,
   isoFecha,
   proximoCambio,
   rangosLiturgicos,
@@ -74,6 +76,51 @@ describe("proximoCambio", () => {
     const rangos = rangosLiturgicos(2026, 2027);
     expect(proximoCambio(rangos, "2026-11-28")).toMatchObject({ desde: "2026-11-29", color: "morado" });
     expect(proximoCambio(rangos, "2026-12-14")).toMatchObject({ desde: "2026-12-25", color: "blanco" });
+  });
+});
+
+describe("describirDia", () => {
+  const casos: [string, string, string | null, string][] = [
+    ["2026-11-22", "Tiempo Ordinario", "34.º domingo", "A"], // Cristo Rey
+    ["2026-11-28", "Tiempo Ordinario", "34.ª semana", "A"],
+    ["2026-11-29", "Adviento", "1.º domingo", "B"],
+    ["2026-12-02", "Adviento", "1.ª semana", "B"],
+    ["2026-12-13", "Adviento", "Domingo Gaudete", "B"],
+    ["2026-12-20", "Adviento", "4.º domingo", "B"],
+    ["2026-12-25", "Tiempo de Navidad", "Natividad del Señor", "B"],
+    ["2027-01-01", "Tiempo de Navidad", null, "B"],
+    ["2027-01-10", "Tiempo de Navidad", "Bautismo del Señor", "B"],
+    ["2027-01-11", "Tiempo Ordinario", "1.ª semana", "B"],
+    ["2027-01-17", "Tiempo Ordinario", "2.º domingo", "B"],
+    ["2027-02-10", "Cuaresma", "Miércoles de Ceniza", "B"],
+    ["2027-02-12", "Cuaresma", "después de Ceniza", "B"],
+    ["2027-02-14", "Cuaresma", "1.º domingo", "B"],
+    ["2027-03-07", "Cuaresma", "Domingo Laetare", "B"],
+    ["2027-03-21", "Semana Santa", "Domingo de Ramos", "B"],
+    ["2027-03-23", "Semana Santa", null, "B"],
+    ["2027-03-25", "Triduo Pascual", "Jueves Santo", "B"],
+    ["2027-03-26", "Triduo Pascual", "Viernes Santo", "B"],
+    ["2027-03-27", "Triduo Pascual", "Sábado Santo", "B"],
+    ["2027-03-28", "Tiempo Pascual", "Domingo de Resurrección", "B"],
+    ["2027-04-04", "Tiempo Pascual", "2.º domingo", "B"],
+    ["2027-05-16", "Pentecostés", null, "B"],
+    ["2027-11-21", "Tiempo Ordinario", "34.º domingo", "B"],
+    ["2027-11-28", "Adviento", "1.º domingo", "C"],
+  ];
+  it.each(casos)("%s → %s, %s, ciclo %s", (fecha, tiempo, detalle, ciclo) => {
+    expect(describirDia(fecha)).toMatchObject({ tiempo, detalle, ciclo });
+  });
+
+  it("el color coincide con el calendario de colores", () => {
+    expect(describirDia("2026-11-29").color).toBe("morado");
+    expect(describirDia("2027-03-26").color).toBe("rojo");
+    expect(describirDia("2027-03-28").color).toBe("blanco");
+  });
+});
+
+describe("hoyLocal", () => {
+  it("formatea la fecha local con ceros", () => {
+    expect(hoyLocal(new Date(2026, 0, 5, 23, 59))).toBe("2026-01-05");
   });
 });
 

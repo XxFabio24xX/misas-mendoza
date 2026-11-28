@@ -148,6 +148,97 @@ export function proximoCambio(rangos: TramoLiturgico[], fecha: string): TramoLit
   return null;
 }
 
+export type DiaLiturgico = {
+  /** "Adviento", "Tiempo Ordinario", "Cuaresma", "Triduo Pascual"… */
+  tiempo: string;
+  /** "1.º domingo", "34.ª semana", "Viernes Santo"… */
+  detalle: string | null;
+  /** Ciclo de lecturas dominicales del año litúrgico en curso. */
+  ciclo: "A" | "B" | "C";
+  color: ColorLiturgico;
+};
+
+function fechaDesdeIso(iso: string): Date {
+  const [a, m, d] = iso.split("-").map(Number);
+  return utc(a, m, d);
+}
+
+function diasEntre(desde: Date, hasta: Date): number {
+  return Math.round((hasta.getTime() - desde.getTime()) / DIA_MS);
+}
+
+/** "3.º domingo" o "3.ª semana", contando semanas desde `inicio` (un domingo). */
+function semana(inicio: Date, fecha: Date, n = Math.floor(diasEntre(inicio, fecha) / 7) + 1): string {
+  return fecha.getUTCDay() === 0 ? `${n}.º domingo` : `${n}.ª semana`;
+}
+
+/**
+ * Descripción del día litúrgico: tiempo, semana o día propio, y ciclo
+ * dominical (A/B/C). El año litúrgico empieza el primer domingo de Adviento.
+ */
+export function describirDia(iso: string): DiaLiturgico {
+  const fecha = fechaDesdeIso(iso);
+  const año = fecha.getUTCFullYear();
+  const color = colorParaFecha(rangosLiturgicos(año, año), iso);
+  const adviento = primerDomingoAdviento(año);
+  const añoLiturgico = fecha >= adviento ? año + 1 : año;
+  const ciclo = (["C", "A", "B"] as const)[añoLiturgico % 3];
+  const base = { ciclo, color };
+
+  const pascua = calcularPascua(año);
+  const p = (dias: number) => sumarDias(pascua, dias);
+  const bautismo = bautismoDelSeñor(año);
+  const navidad = utc(año, 12, 25);
+
+  if (fecha >= navidad || fecha <= bautismo) {
+    const detalle =
+      iso.endsWith("-12-25") ? "Natividad del Señor"
+      : fecha.getTime() === bautismo.getTime() ? "Bautismo del Señor"
+      : null;
+    return { tiempo: "Tiempo de Navidad", detalle, ...base };
+  }
+  if (fecha >= adviento) {
+    const detalle = diasEntre(adviento, fecha) === 14 ? "Domingo Gaudete" : semana(adviento, fecha);
+    return { tiempo: "Adviento", detalle, ...base };
+  }
+  if (fecha < p(-46)) {
+    return { tiempo: "Tiempo Ordinario", detalle: semana(bautismo, fecha), ...base };
+  }
+  if (fecha < p(-42)) {
+    const detalle = fecha.getTime() === p(-46).getTime() ? "Miércoles de Ceniza" : "después de Ceniza";
+    return { tiempo: "Cuaresma", detalle, ...base };
+  }
+  if (fecha < p(-7)) {
+    const detalle = fecha.getTime() === p(-21).getTime() ? "Domingo Laetare" : semana(p(-42), fecha);
+    return { tiempo: "Cuaresma", detalle, ...base };
+  }
+  if (fecha < p(-3)) {
+    const detalle = fecha.getTime() === p(-7).getTime() ? "Domingo de Ramos" : null;
+    return { tiempo: "Semana Santa", detalle, ...base };
+  }
+  if (fecha < pascua) {
+    const detalle = ["Jueves Santo", "Viernes Santo", "Sábado Santo"][diasEntre(p(-3), fecha)];
+    return { tiempo: "Triduo Pascual", detalle, ...base };
+  }
+  if (fecha < p(49)) {
+    const detalle = fecha.getTime() === pascua.getTime() ? "Domingo de Resurrección" : semana(pascua, fecha);
+    return { tiempo: "Tiempo Pascual", detalle, ...base };
+  }
+  if (fecha.getTime() === p(49).getTime()) {
+    return { tiempo: "Pentecostés", detalle: null, ...base };
+  }
+  // Después de Pentecostés el Tiempo Ordinario se numera hacia atrás desde la
+  // 34.ª semana (la de Cristo Rey), que termina el sábado antes de Adviento.
+  const n = 35 - Math.ceil(diasEntre(fecha, adviento) / 7);
+  return { tiempo: "Tiempo Ordinario", detalle: semana(adviento, fecha, n), ...base };
+}
+
+/** Fecha local del navegador "YYYY-MM-DD" (misma regla que el script de app/layout.tsx). */
+export function hoyLocal(ahora: Date = new Date()): string {
+  const dos = (n: number) => String(n).padStart(2, "0");
+  return `${ahora.getFullYear()}-${dos(ahora.getMonth() + 1)}-${dos(ahora.getDate())}`;
+}
+
 /** Fecha de hoy "YYYY-MM-DD" en Mendoza (para código de servidor). */
 export function hoyEnMendoza(ahora: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", {
