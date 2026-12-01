@@ -120,10 +120,12 @@ function NuevoEventoForm() {
       if (fechaDate && fechaTime) {
         formData.set("fecha_inicio", `${fechaDate}T${fechaTime}:00`);
       }
+      // Fin opcional: fecha sin hora = hasta el final de ese día; hora sin
+      // fecha = el mismo día del inicio. Antes, una fecha sin hora se perdía.
       const finDate = formData.get("fecha_fin_date") as string;
       const finTime = formData.get("fecha_fin_time") as string;
-      if (finDate && finTime) {
-        formData.set("fecha_fin", `${finDate}T${finTime}:00`);
+      if (finDate || finTime) {
+        formData.set("fecha_fin", `${finDate || fechaDate}T${finTime || "23:59"}:00`);
       }
       try {
         await crearEvento(formData);

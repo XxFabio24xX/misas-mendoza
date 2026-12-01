@@ -15,6 +15,7 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { traerTodas } from "@/lib/paginar";
 import {
   FRANJAS_HORARIAS,
   GRUPOS_DIAS,
@@ -122,12 +123,17 @@ function HomeContent() {
   const fetchHorarios = useCallback(async (places: Lugar[]) => {
     if (!places.length) return;
     const ids = places.map((p) => p.id);
-    const { data } = await supabase
-      .from("horarios")
-      .select("id, lugar_id, dia_semana, dia_mes, hora, temporada, reemplaza_dia")
-      // "Próxima misa": las celebraciones de la Palabra no cuentan.
-      .eq("tipo_actividad", "Misa")
-      .in("lugar_id", ids);
+    // Por páginas: una sola consulta se corta en 1000 filas y hay ~750 misas.
+    const { data } = await traerTodas((desde, hasta) =>
+      supabase
+        .from("horarios")
+        .select("id, lugar_id, dia_semana, dia_mes, hora, temporada, reemplaza_dia")
+        // "Próxima misa": las celebraciones de la Palabra no cuentan.
+        .eq("tipo_actividad", "Misa")
+        .in("lugar_id", ids)
+        .order("id")
+        .range(desde, hasta),
+    );
     if (data) setHorarios(data as Horario[]);
   }, []);
 

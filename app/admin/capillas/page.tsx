@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Plus } from "lucide-react";
 import { createServerSupabaseClient } from "@/lib/supabase-server";
+import { traerTodas } from "@/lib/paginar";
 import { CapillasList } from "./capillas-list";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +33,8 @@ export default async function CapillasPage({
 
   const [lugRes, horRes] = await Promise.all([
     query,
-    supabase.from("horarios").select("*"),
+    // Por páginas: una sola consulta se corta en 1000 filas.
+    traerTodas((desde, hasta) => supabase.from("horarios").select("*").order("id").range(desde, hasta)),
   ]);
 
   return (

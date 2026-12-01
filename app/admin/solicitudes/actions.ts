@@ -11,6 +11,18 @@ import {
   revalidarNoticias,
   validarNota,
 } from "@/lib/noticias-server";
+import { mendozaAIso } from "@/lib/fecha-mendoza";
+
+/**
+ * Fechas de un evento propuesto. Las solicitudes nuevas ya traen el instante
+ * UTC; las viejas traen la hora de Mendoza sin zona. mendozaAIso resuelve las dos.
+ */
+function fechasEvento(datos: Record<string, unknown>) {
+  const fecha_inicio = mendozaAIso(String(datos.fecha_inicio ?? ""));
+  if (!fecha_inicio) throw new Error("La fecha de inicio del evento no es válida.");
+  const fecha_fin = datos.fecha_fin ? mendozaAIso(String(datos.fecha_fin)) : null;
+  return { fecha_inicio, fecha_fin };
+}
 
 async function marcarAprobada(solicitudId: string, revisor: string) {
   await supabaseAdmin
@@ -163,10 +175,9 @@ export async function aprobarSolicitudAlta(solicitudId: string) {
       tipo: datos.tipo,
       departamento: datos.departamento,
       lugar_id: datos.lugar_id ?? null,
-      ubicacion: datos.ubicacion,
+      ubicacion: (datos.ubicacion as string | null) ?? "",
       descripcion: datos.descripcion,
-      fecha_inicio: new Date(datos.fecha_inicio as string).toISOString(),
-      fecha_fin: datos.fecha_fin ? new Date(datos.fecha_fin as string).toISOString() : null,
+      ...fechasEvento(datos),
       activo: datos.activo ?? true,
     });
     if (error) throw new Error(error.message);
@@ -248,21 +259,32 @@ async function aplicarSolicitudHorario(datos: Record<string, unknown>) {
     return;
   }
 
+  // Si el horario ya no existe (lo borró o cambió otra persona), el delete/update
+  // no afecta ninguna fila y no da error: hay que avisarlo en vez de dar la
+  // solicitud por aprobada sin haber hecho nada.
+  const yaNoExiste = new Error(
+    "Ese horario ya no existe: alguien lo cambió después de la propuesta. Rechazala y pedí que la vuelvan a enviar.",
+  );
+
   if (accion === "eliminar") {
-    const { error } = await supabaseAdmin
+    const { data, error } = await supabaseAdmin
       .from("horarios")
       .delete()
-      .eq("id", datos.horario_id as string);
+      .eq("id", datos.horario_id as string)
+      .select("id");
     if (error) throw new Error(error.message);
+    if (!data?.length) throw yaNoExiste;
     return;
   }
 
   if (accion === "editar") {
-    const { error } = await supabaseAdmin
+    const { data, error } = await supabaseAdmin
       .from("horarios")
       .update(datos.datos as Record<string, unknown>)
-      .eq("id", datos.horario_id as string);
+      .eq("id", datos.horario_id as string)
+      .select("id");
     if (error) throw new Error(error.message);
+    if (!data?.length) throw yaNoExiste;
     return;
   }
 
@@ -304,10 +326,9 @@ export async function aprobarSolicitudEdicion(solicitudId: string) {
         tipo: datos.tipo,
         departamento: datos.departamento,
         lugar_id: datos.lugar_id ?? null,
-        ubicacion: datos.ubicacion,
+        ubicacion: (datos.ubicacion as string | null) ?? "",
         descripcion: datos.descripcion,
-        fecha_inicio: new Date(datos.fecha_inicio as string).toISOString(),
-        fecha_fin: datos.fecha_fin ? new Date(datos.fecha_fin as string).toISOString() : null,
+        ...fechasEvento(datos),
         activo: datos.activo ?? true,
       })
       .eq("id", datos.evento_id as string);
@@ -334,25 +355,8 @@ export async function aprobarSolicitudEdicion(solicitudId: string) {
       p_recibe_caritas: datos.recibe_caritas ?? false,
     });
     if (error) throw new Error(error.message);
-
-    const horarios = datos.horarios as HorarioData[] | undefined;
-    if (horarios !== undefined && solicitud.lugar_id) {
-      await supabaseAdmin.from("horarios").delete().eq("lugar_id", solicitud.lugar_id);
-
-      if (horarios.length > 0) {
-        const rows = horarios.map((h) => ({
-          lugar_id: solicitud.lugar_id,
-          dia_semana: h.tipo === "semanal" ? h.dia_semana : null,
-          dia_mes: h.tipo === "mensual" ? h.dia_mes : null,
-          hora: h.hora,
-          temporada: h.temporada,
-          tipo_actividad: "Misa",
-          reemplaza_dia: h.tipo === "mensual" ? (h.reemplaza_dia ?? false) : false,
-          observacion: h.observacion ?? null,
-        }));
-        await supabaseAdmin.from("horarios").insert(rows);
-      }
-    }
+    // Los horarios no se tocan: una edición de capilla trae solo sus datos. Los
+    // horarios se proponen uno por uno (campo_editado === "horarios").
   }
 
   await supabaseAdmin

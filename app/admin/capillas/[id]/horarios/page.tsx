@@ -56,17 +56,24 @@ const QUICK_TIMES = ["07:00", "08:00", "09:00", "10:00", "11:00", "17:00", "18:0
 type Horario = {
   id: string;
   lugar_id: string;
-  dia_semana: number;
+  /** null en las misas mensuales (las que tienen dia_mes). */
+  dia_semana: number | null;
+  dia_mes: number | null;
   hora: string;
   tipo_actividad: string;
   temporada: string;
+  reemplaza_dia: boolean | null;
   observacion?: string;
 };
 
 type Lugar = { id: string; nombre: string; temporada_actual: "Invierno" | "Verano" | null };
 
 type FormState = {
+  /** "semanal": uno o varios días de la semana; "mensual": un día fijo del mes. */
+  modo: "semanal" | "mensual";
   dias: number[];
+  diaMes: string;
+  reemplaza: boolean;
   hora: string;
   tipo: string;
   tipoCustom: string;
@@ -76,7 +83,10 @@ type FormState = {
 };
 
 const FORM_DEFAULT: FormState = {
+  modo: "semanal",
   dias: [],
+  diaMes: "",
+  reemplaza: false,
   hora: "08:00",
   tipo: "Misa",
   tipoCustom: "",
@@ -139,13 +149,17 @@ export default function HorariosPage() {
   }, [fetchLugar, fetchHorarios, fetchPerfil]);
 
   const grouped = horarios.reduce<Record<number, Horario[]>>((acc, h) => {
+    if (h.dia_semana == null) return acc; // las mensuales van en su propia sección
     if (!acc[h.dia_semana]) acc[h.dia_semana] = [];
     acc[h.dia_semana].push(h);
     return acc;
   }, {});
+  const mensuales = horarios
+    .filter((h) => h.dia_mes != null)
+    .sort((a, b) => a.dia_mes! - b.dia_mes! || a.hora.localeCompare(b.hora));
 
-  function openAddFor(dia?: number) {
-    setForm({ ...FORM_DEFAULT, dias: dia !== undefined ? [dia] : [] });
+  function openAddFor(dia?: number, modo: FormState["modo"] = "semanal") {
+    setForm({ ...FORM_DEFAULT, modo, dias: dia !== undefined ? [dia] : [] });
     setShowPanel(true);
     setEditingId(null);
     setError(null);
@@ -182,8 +196,13 @@ export default function HorariosPage() {
   }
 
   async function handleAdd() {
-    if (form.dias.length === 0) {
+    const diaMes = Number(form.diaMes);
+    if (form.modo === "semanal" && form.dias.length === 0) {
       setError("Seleccioná al menos un día.");
+      return;
+    }
+    if (form.modo === "mensual" && !(Number.isInteger(diaMes) && diaMes >= 1 && diaMes <= 31)) {
+      setError("Escribí un día del mes entre 1 y 31.");
       return;
     }
     startTransition(async () => {
@@ -192,18 +211,30 @@ export default function HorariosPage() {
       try {
         const tipo = form.tipo === "Otro" ? (form.tipoCustom.trim() || "Misa") : form.tipo;
         let esSolicitud = false;
-        for (const dia of [...form.dias].sort()) {
+        const base = () => {
           const fd = new FormData();
-          fd.set("dia_semana", String(dia));
           fd.set("hora", form.hora);
           fd.set("tipo_actividad", tipo);
           fd.set("temporada", form.temporada);
           fd.set("observacion", form.observacion.trim());
+          return fd;
+        };
+        if (form.modo === "mensual") {
+          const fd = base();
+          fd.set("dia_mes", String(diaMes));
+          if (form.reemplaza) fd.set("reemplaza_dia", "on");
           const result = await agregarHorario(id, fd);
           if (result?.solicitud) esSolicitud = true;
+        } else {
+          for (const dia of [...form.dias].sort((a, b) => a - b)) {
+            const fd = base();
+            fd.set("dia_semana", String(dia));
+            const result = await agregarHorario(id, fd);
+            if (result?.solicitud) esSolicitud = true;
+          }
         }
         await fetchHorarios();
-        const count = form.dias.length;
+        const count = form.modo === "mensual" ? 1 : form.dias.length;
         setSuccess(
           esSolicitud
             ? "Tu propuesta fue enviada al administrador para su aprobación."
@@ -278,6 +309,69 @@ export default function HorariosPage() {
     }
   }
 
+  // Fila de un horario: vista o edición en línea. La usan los días de la
+  // semana y la sección de misas mensuales.
+  const renderFila = (h: Horario) => (
+      editingId === h.id ? (
+        <EditRow key={h.id} horario={h}
+          onSave={fd => {
+            startTransition(async () => {
+              setError(null);
+              setSuccess(null);
+              try {
+                const result = await editarHorario(h.id, id, fd);
+                setEditingId(null);
+                await fetchHorarios();
+                setSuccess(
+                  result?.solicitud
+                    ? "Tu propuesta fue enviada al administrador para su aprobación."
+                    : "Horario actualizado correctamente.",
+                );
+              } catch (e) {
+                unstable_rethrow(e);
+                setError(e instanceof Error ? e.message : "Error inesperado.");
+              }
+            });
+          }}
+          onCancel={() => setEditingId(null)}
+          isPending={isPending}
+        />
+      ) : (
+        <div key={h.id} className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-container-low">
+          <span className={`shrink-0 rounded-lg px-2.5 py-1.5 text-sm font-bold tabular-nums ${TEMP_CHIP[h.temporada] ?? "bg-surface-container-high text-on-surface"}`}>
+            {h.hora.slice(0, 5)}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium text-on-surface">
+              {h.dia_mes != null && <span className="text-primary">Día {h.dia_mes} · </span>}
+              {h.tipo_actividad}
+            </p>
+            {h.reemplaza_dia && (
+              <p className="mt-0.5 text-xs text-on-surface-variant">Ese día es la única misa</p>
+            )}
+            {h.observacion && (
+              <p className="mt-0.5 truncate text-xs italic text-on-surface-variant">{h.observacion}</p>
+            )}
+          </div>
+          {h.temporada !== "Todo el año" && (
+            <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${TEMP_CHIP[h.temporada]}`}>
+              {h.temporada}
+            </span>
+          )}
+          <div className="flex shrink-0 gap-1">
+            <button onClick={() => setEditingId(h.id)} aria-label="Editar horario"
+              className="cursor-pointer rounded-lg p-2 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-primary">
+              <Pencil className="h-4 w-4" />
+            </button>
+            <button onClick={() => setHorarioAEliminar(h.id)} aria-label="Eliminar horario"
+              className="cursor-pointer rounded-lg p-2 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-error">
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )
+  );
+
   return (
     <div className="mx-auto max-w-4xl">
       <Breadcrumb items={[
@@ -336,6 +430,7 @@ export default function HorariosPage() {
               parroquia cambia en otra fecha, y volvé a &quot;Automática&quot; cuando se alinee.
             </p>
           </div>
+          {!esEditor && (
           <div role="group" aria-label="Temporada vigente" className="flex gap-1.5">
             <button
               onClick={() => handleTemporada(null)}
@@ -363,6 +458,7 @@ export default function HorariosPage() {
               </button>
             ))}
           </div>
+          )}
         </div>
       )}
 
@@ -433,7 +529,54 @@ export default function HorariosPage() {
 
           <div className="mt-5 space-y-6">
 
+            {/* ── Frecuencia ── */}
+            <div role="group" aria-label="Frecuencia" className="grid grid-cols-2 gap-2">
+              {([
+                ["semanal", "Todas las semanas"],
+                ["mensual", "Un día fijo del mes"],
+              ] as const).map(([modo, label]) => (
+                <button key={modo} type="button" aria-pressed={form.modo === modo}
+                  onClick={() => setForm(f => ({ ...f, modo }))}
+                  className={`cursor-pointer rounded-lg border py-2.5 text-sm font-medium transition-colors ${
+                    form.modo === modo
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-outline-variant bg-surface-container-high text-on-surface-variant hover:bg-surface-container-highest"
+                  }`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {form.modo === "mensual" && (
+              <div className="space-y-3">
+                <div>
+                  <label htmlFor="dia-mes-input" className="text-sm font-medium text-on-surface">Día del mes</label>
+                  <p className="mt-0.5 text-xs text-on-surface-variant">
+                    Por ejemplo, 11 para la misa de enfermos del 11 de cada mes.
+                  </p>
+                  <input id="dia-mes-input" type="number" inputMode="numeric" min={1} max={31}
+                    value={form.diaMes}
+                    onChange={e => setForm(f => ({ ...f, diaMes: e.target.value }))}
+                    placeholder="1 a 31"
+                    className="mt-1.5 block w-32 rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2.5 text-sm text-on-surface outline-none transition-colors focus:border-primary"
+                  />
+                </div>
+                <label className="flex items-start gap-2.5">
+                  <input type="checkbox" checked={form.reemplaza}
+                    onChange={e => setForm(f => ({ ...f, reemplaza: e.target.checked }))}
+                    className="mt-0.5 h-4 w-4 rounded border-outline-variant accent-primary" />
+                  <span className="text-sm text-on-surface">
+                    Ese día es la única misa
+                    <span className="block text-xs text-on-surface-variant">
+                      Marcalo si ese día no se celebran las misas habituales de la semana.
+                    </span>
+                  </span>
+                </label>
+              </div>
+            )}
+
             {/* ── Day selector ── */}
+            {form.modo === "semanal" && (
             <div>
               <div className="flex items-center justify-between">
                 <label className="text-sm font-medium text-on-surface">
@@ -464,10 +607,11 @@ export default function HorariosPage() {
               </div>
               {form.dias.length > 0 && (
                 <p className="mt-1.5 text-xs text-on-surface-variant">
-                  Seleccionados: {form.dias.sort().map(d => DIAS[d].short).join(", ")}
+                  Seleccionados: {[...form.dias].sort((a, b) => a - b).map(d => DIAS[d].short).join(", ")}
                 </p>
               )}
             </div>
+            )}
 
             {/* ── Time + Tipo ── */}
             <div className="grid gap-5 md:grid-cols-2">
@@ -571,14 +715,17 @@ export default function HorariosPage() {
                 className="cursor-pointer flex-1 rounded-lg border border-outline-variant px-4 py-2.5 text-sm font-medium text-on-surface-variant transition-colors hover:bg-surface-container">
                 Cancelar
               </button>
-              <button type="button" onClick={handleAdd} disabled={isPending || form.dias.length === 0}
+              <button type="button" onClick={handleAdd}
+                disabled={isPending || (form.modo === "semanal" ? form.dias.length === 0 : !form.diaMes)}
                 className="flex flex-2 cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-on-primary transition-colors hover:bg-primary-container hover:text-on-primary-container disabled:cursor-not-allowed disabled:opacity-50">
                 {isPending ? (
                   <><Loader2 className="h-4 w-4 animate-spin" /> Guardando...</>
                 ) : (
                   <>
                     <Plus className="h-4 w-4" />
-                    {form.dias.length === 0
+                    {form.modo === "mensual"
+                      ? form.diaMes ? `Agregar misa del día ${form.diaMes}` : "Escribí el día del mes"
+                      : form.dias.length === 0
                       ? "Seleccioná un día"
                       : form.dias.length === 1
                         ? "Agregar horario"
@@ -632,65 +779,33 @@ export default function HorariosPage() {
                     </button>
                   </div>
                   <div className="divide-y divide-outline-variant/10">
-                    {dayH.map(h =>
-                      editingId === h.id ? (
-                        <EditRow key={h.id} horario={h}
-                          onSave={fd => {
-                            startTransition(async () => {
-                              setError(null);
-                              setSuccess(null);
-                              try {
-                                const result = await editarHorario(h.id, id, fd);
-                                setEditingId(null);
-                                await fetchHorarios();
-                                setSuccess(
-                                  result?.solicitud
-                                    ? "Tu propuesta fue enviada al administrador para su aprobación."
-                                    : "Horario actualizado correctamente.",
-                                );
-                              } catch (e) {
-                                unstable_rethrow(e);
-                                setError(e instanceof Error ? e.message : "Error inesperado.");
-                              }
-                            });
-                          }}
-                          onCancel={() => setEditingId(null)}
-                          isPending={isPending}
-                        />
-                      ) : (
-                        <div key={h.id} className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-container-low">
-                          <span className={`shrink-0 rounded-lg px-2.5 py-1.5 text-sm font-bold tabular-nums ${TEMP_CHIP[h.temporada] ?? "bg-surface-container-high text-on-surface"}`}>
-                            {h.hora.slice(0, 5)}
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-medium text-on-surface">{h.tipo_actividad}</p>
-                            {h.observacion && (
-                              <p className="mt-0.5 truncate text-xs italic text-on-surface-variant">{h.observacion}</p>
-                            )}
-                          </div>
-                          {h.temporada !== "Todo el año" && (
-                            <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${TEMP_CHIP[h.temporada]}`}>
-                              {h.temporada}
-                            </span>
-                          )}
-                          <div className="flex shrink-0 gap-1">
-                            <button onClick={() => setEditingId(h.id)} aria-label="Editar horario"
-                              className="cursor-pointer rounded-lg p-2 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-primary">
-                              <Pencil className="h-4 w-4" />
-                            </button>
-                            <button onClick={() => setHorarioAEliminar(h.id)} aria-label="Eliminar horario"
-                              className="cursor-pointer rounded-lg p-2 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-error">
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </div>
-                        </div>
-                      )
-                    )}
+                    {dayH.map(renderFila)}
                   </div>
                 </div>
               );
             })}
+
+            {mensuales.length > 0 && (
+              <div className="overflow-hidden rounded-xl bg-surface-container shadow-[0_4px_16px_rgba(118,146,131,0.06)]">
+                <div className="flex items-center justify-between px-4 py-2.5">
+                  <h3 className="text-sm font-semibold text-on-surface">Misas mensuales</h3>
+                  <button onClick={() => openAddFor(undefined, "mensual")} aria-label="Agregar misa mensual"
+                    className="cursor-pointer inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-primary">
+                    <Plus className="h-3 w-3" /> Agregar
+                  </button>
+                </div>
+                <div className="divide-y divide-outline-variant/10">
+                  {mensuales.map(renderFila)}
+                </div>
+              </div>
+            )}
           </div>
+        )}
+        {horarios.length > 0 && mensuales.length === 0 && (
+          <button onClick={() => openAddFor(undefined, "mensual")}
+            className="mt-3 cursor-pointer text-xs font-medium text-on-surface-variant transition-colors hover:text-primary">
+            + Agregar una misa de un día fijo del mes (por ejemplo, el 11 de cada mes)
+          </button>
         )}
       </section>
 
@@ -725,29 +840,44 @@ function EditRow({
   return (
     <form action={onSave} className="bg-surface-container-lowest px-4 py-4">
       <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-22.5">
-          <label className="text-xs font-medium text-on-surface-variant">Día</label>
-          <select name="dia_semana" defaultValue={horario.dia_semana} className={selectCls}>
-            {DIAS.map(d => <option key={d.value} value={d.value}>{d.label}</option>)}
-          </select>
-        </div>
+        {horario.dia_mes != null ? (
+          <>
+            <div className="w-24">
+              <label htmlFor={`dia-mes-${horario.id}`} className="text-xs font-medium text-on-surface-variant">Día del mes</label>
+              <input id={`dia-mes-${horario.id}`} name="dia_mes" type="number" min={1} max={31} required
+                defaultValue={horario.dia_mes} className={inputCls} />
+            </div>
+            <label className="flex items-center gap-1.5 pb-2 text-xs text-on-surface">
+              <input name="reemplaza_dia" type="checkbox" defaultChecked={horario.reemplaza_dia ?? false}
+                className="h-4 w-4 accent-primary" />
+              Única misa del día
+            </label>
+          </>
+        ) : (
+          <div className="min-w-22.5">
+            <label htmlFor={`dia-${horario.id}`} className="text-xs font-medium text-on-surface-variant">Día</label>
+            <select id={`dia-${horario.id}`} name="dia_semana" defaultValue={horario.dia_semana ?? 0} className={selectCls}>
+              {DIAS.map(d => <option key={d.value} value={d.value}>{d.label}</option>)}
+            </select>
+          </div>
+        )}
         <div className="min-w-27.5">
-          <label className="text-xs font-medium text-on-surface-variant">Hora</label>
-          <input name="hora" type="time" step="900" defaultValue={horario.hora} className={inputCls} />
+          <label htmlFor={`hora-${horario.id}`} className="text-xs font-medium text-on-surface-variant">Hora</label>
+          <input id={`hora-${horario.id}`} name="hora" type="time" step="900" defaultValue={horario.hora} className={inputCls} />
         </div>
         <div className="min-w-35 flex-1">
-          <label className="text-xs font-medium text-on-surface-variant">Tipo</label>
-          <input name="tipo_actividad" type="text" defaultValue={horario.tipo_actividad} className={inputCls} />
+          <label htmlFor={`tipo-${horario.id}`} className="text-xs font-medium text-on-surface-variant">Tipo</label>
+          <input id={`tipo-${horario.id}`} name="tipo_actividad" type="text" defaultValue={horario.tipo_actividad} className={inputCls} />
         </div>
         <div className="min-w-32.5">
-          <label className="text-xs font-medium text-on-surface-variant">Temporada</label>
-          <select name="temporada" defaultValue={horario.temporada} className={selectCls}>
+          <label htmlFor={`temp-${horario.id}`} className="text-xs font-medium text-on-surface-variant">Temporada</label>
+          <select id={`temp-${horario.id}`} name="temporada" defaultValue={horario.temporada} className={selectCls}>
             {TEMPORADAS.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
           </select>
         </div>
         <div className="min-w-40 flex-1">
-          <label className="text-xs font-medium text-on-surface-variant">Observación</label>
-          <input name="observacion" type="text" defaultValue={horario.observacion ?? ""} placeholder="(opcional)" className={inputCls} />
+          <label htmlFor={`obs-${horario.id}`} className="text-xs font-medium text-on-surface-variant">Observación</label>
+          <input id={`obs-${horario.id}`} name="observacion" type="text" defaultValue={horario.observacion ?? ""} placeholder="(opcional)" className={inputCls} />
         </div>
         <div className="flex items-center gap-1.5 pb-0.5">
           <button type="submit" disabled={isPending}
@@ -755,7 +885,7 @@ function EditRow({
             {isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
             Guardar
           </button>
-          <button type="button" onClick={onCancel}
+          <button type="button" onClick={onCancel} aria-label="Cancelar edición"
             className="cursor-pointer rounded-lg border border-outline-variant p-2 text-on-surface-variant transition-colors hover:bg-surface-container">
             <X className="h-3 w-3" />
           </button>
