@@ -10,6 +10,7 @@ import { revisarCapillaOculta } from "../actions";
 import { useAvisoCambiosSinGuardar } from "@/hooks/useAvisoCambiosSinGuardar";
 import ConfirmDialog from "@/app/components/confirm-dialog";
 import { exigirOk } from "@/lib/resultado";
+import { BuscadorUbicacion } from "@/app/components/buscador-ubicacion";
 
 // Leaflet toca window al importarse: siempre sin SSR.
 const LocationPicker = dynamic(() => import("@/app/components/location-picker"), {
@@ -102,7 +103,11 @@ export function RevisionOculta({
 
       <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         {/* Mapa */}
-        <div>
+        <div className="space-y-3">
+          <BuscadorUbicacion
+            sugerencia={lugar.direccion ? `${lugar.direccion}, ${lugar.departamento}` : undefined}
+            onUbicar={(a, b) => { setLat(a); setLng(b); setMovido(true); }}
+          />
           <LocationPicker
             key={lugar.id}
             lat={lat}

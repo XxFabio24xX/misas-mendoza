@@ -23,14 +23,47 @@ type Lugar = {
   estado_verificacion?: "sin_verificar" | "en_revision" | "verificada";
 };
 
-const ESTADO_VERIF_META: Record<
-  "sin_verificar" | "en_revision" | "verificada",
-  { color: string; label: string }
-> = {
-  sin_verificar: { color: "bg-outline-variant/40", label: "Sin verificar" },
-  en_revision: { color: "bg-[var(--color-season-summer-text)]", label: "En revisión" },
-  verificada: { color: "bg-primary", label: "Datos verificados" },
+type EstadoVerif = "sin_verificar" | "en_revision" | "verificada";
+
+// Con texto, no solo color: antes era un punto de 8 px con un title.
+const ESTADO_VERIF_META: Record<EstadoVerif, { clase: string; label: string; filtro: string }> = {
+  sin_verificar: { clase: "bg-surface-container-highest text-on-surface-variant", label: "Sin verificar", filtro: "Sin verificar" },
+  en_revision: { clase: "bg-[var(--color-season-summer-bg)] text-[var(--color-season-summer-text)]", label: "En revisión", filtro: "En revisión" },
+  verificada: { clase: "bg-primary/10 text-primary", label: "Verificada", filtro: "Verificadas" },
 };
+
+function EtiquetaVerif({ estado }: { estado: EstadoVerif }) {
+  // "Sin verificar" es lo más común: no se muestra en cada fila, se filtra arriba.
+  if (estado === "sin_verificar") return null;
+  const m = ESTADO_VERIF_META[estado];
+  return <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${m.clase}`}>{m.label}</span>;
+}
+
+/**
+ * Próxima misa o por qué no hay. Antes cualquier "—" decía "Sin horarios" en
+ * rojo, aunque la capilla tuviera horarios de la otra temporada o solo rosarios.
+ */
+function estadoHorarios(todos: Horario[], temporada_actual: string | null | undefined) {
+  const misas = todos.filter((h) => (h.tipo_actividad ?? "Misa") === "Misa");
+  const next = findNextMisa(misas, { temporadaActual: temporadaEfectiva(temporada_actual) });
+  if (next !== "—") return { texto: next, tono: "ok" as const };
+  if (todos.length === 0) return { texto: "Sin horarios cargados", tono: "error" as const };
+  if (misas.length === 0) return { texto: "Sin misas (solo otras actividades)", tono: "aviso" as const };
+  return { texto: "Sin misas en esta temporada", tono: "aviso" as const };
+}
+
+function TextoHorarios({ estado }: { estado: ReturnType<typeof estadoHorarios> }) {
+  if (estado.tono === "ok") return <span className="font-medium text-primary">{estado.texto}</span>;
+  if (estado.tono === "error") {
+    return (
+      <span className="flex items-center gap-1 text-error">
+        <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        {estado.texto}
+      </span>
+    );
+  }
+  return <span className="text-on-surface-variant">{estado.texto}</span>;
+}
 
 // Cargada sin ubicación precisa (migración 030) o desactivada a mano: no se ve
 // en el sitio hasta que alguien revise el pin, cargue horarios y la active.
@@ -48,6 +81,7 @@ function EtiquetaOculta() {
 type Horario = {
   id: string;
   lugar_id: string;
+  tipo_actividad?: string | null;
   dia_semana: number | null;
   dia_mes?: number | null;
   hora: string;
@@ -90,16 +124,22 @@ export function CapillasList({
   const setSearch = (v: string) => { setSearchRaw(v); setPaginaActual(1); };
   const setDeptFiltro = (v: string | null) => { setDeptFiltroRaw(v); setPaginaActual(1); };
   const setVisibilidad = (v: "todas" | "visibles" | "ocultas") => { setVisibilidadRaw(v); setPaginaActual(1); };
+  const [verifFiltro, setVerifFiltroRaw] = useState<EstadoVerif | null>(() => {
+    const v = params.get("verif");
+    return v === "sin_verificar" || v === "en_revision" || v === "verificada" ? v : null;
+  });
+  const setVerifFiltro = (v: EstadoVerif | null) => { setVerifFiltroRaw(v); setPaginaActual(1); };
 
   useEffect(() => {
     const q = new URLSearchParams();
     if (search.trim()) q.set("q", search.trim());
     if (deptFiltro) q.set("depto", deptFiltro);
     if (visibilidad !== "todas") q.set("vis", visibilidad);
+    if (verifFiltro) q.set("verif", verifFiltro);
     if (paginaActual > 1) q.set("pag", String(paginaActual));
     const destino = q.size ? `${pathname}?${q}` : pathname;
     if (destino !== `${pathname}${window.location.search}`) router.replace(destino, { scroll: false });
-  }, [search, deptFiltro, visibilidad, paginaActual, pathname, router]);
+  }, [search, deptFiltro, visibilidad, verifFiltro, paginaActual, pathname, router]);
 
   const handleDelete = async (id: string) => {
     setDeleting(true);
@@ -173,8 +213,12 @@ export function CapillasList({
       result = result.filter((l) => (l.activo !== false) === (visibilidad === "visibles"));
     }
 
+    if (verifFiltro) {
+      result = result.filter((l) => (l.estado_verificacion ?? "sin_verificar") === verifFiltro);
+    }
+
     return result;
-  }, [initialLugares, search, deptFiltro, visibilidad]);
+  }, [initialLugares, search, deptFiltro, visibilidad, verifFiltro]);
 
   const cantOcultas = useMemo(() => initialLugares.filter((l) => l.activo === false).length, [initialLugares]);
 
@@ -298,6 +342,21 @@ export function CapillasList({
             </button>
           ))}
         </div>
+        <label className="flex items-center gap-1.5 text-xs text-on-surface-variant">
+          Verificación:
+          <select
+            value={verifFiltro ?? ""}
+            onChange={(e) => setVerifFiltro((e.target.value || null) as EstadoVerif | null)}
+            className="rounded-lg border border-outline-variant/50 bg-surface-container-low px-2 py-1.5 text-xs text-on-surface outline-none focus:border-primary"
+          >
+            <option value="">Todas</option>
+            {(Object.keys(ESTADO_VERIF_META) as EstadoVerif[]).map((e) => (
+              <option key={e} value={e}>
+                {ESTADO_VERIF_META[e].filtro} ({initialLugares.filter((l) => (l.estado_verificacion ?? "sin_verificar") === e).length})
+              </option>
+            ))}
+          </select>
+        </label>
         {rol !== "editor" && cantOcultas > 0 && (
           <Link
             href="/admin/capillas/revisar"
@@ -380,18 +439,14 @@ export function CapillasList({
         <>
           <div className="mt-4 space-y-3 md:hidden">
             {capillasPaginadas.map((l) => {
-              const misas = horMap.get(l.id) ?? [];
-              const next = findNextMisa(misas, { temporadaActual: temporadaEfectiva(l.temporada_actual) });
+              const horariosLugar = estadoHorarios(horMap.get(l.id) ?? [], l.temporada_actual);
               return (
                 <div key={l.id} className="rounded-xl bg-secondary-container p-4 shadow-[0_4px_16px_rgba(118,146,131,0.06)]">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <Church className="h-5 w-5 shrink-0 text-primary/60" />
                       <span className="font-medium text-on-surface truncate">{l.nombre}</span>
-                      <span
-                        className={`h-2 w-2 shrink-0 rounded-full ${ESTADO_VERIF_META[l.estado_verificacion ?? "sin_verificar"].color}`}
-                        title={ESTADO_VERIF_META[l.estado_verificacion ?? "sin_verificar"].label}
-                      />
+                      <EtiquetaVerif estado={l.estado_verificacion ?? "sin_verificar"} />
                       {l.activo === false && <EtiquetaOculta />}
                     </div>
                       <div className="flex shrink-0 gap-1">
@@ -442,11 +497,7 @@ export function CapillasList({
                     </p>
                     <p className="flex items-center gap-1.5">
                       <Clock className="h-3.5 w-3.5 shrink-0" />
-                      {next === "—" ? (
-                        <span className="text-on-surface-variant">Sin horarios</span>
-                      ) : (
-                        <span className="text-primary font-medium">{next}</span>
-                      )}
+                      <TextoHorarios estado={horariosLugar} />
                     </p>
                   </div>
                 </div>
@@ -467,32 +518,21 @@ export function CapillasList({
               </thead>
               <tbody className="divide-y divide-outline-variant/10">
                 {capillasPaginadas.map((l) => {
-                  const misas = horMap.get(l.id) ?? [];
-                  const next = findNextMisa(misas, { temporadaActual: temporadaEfectiva(l.temporada_actual) });
+                  const horariosLugar = estadoHorarios(horMap.get(l.id) ?? [], l.temporada_actual);
                   return (
                     <tr key={l.id} className="transition-colors hover:bg-surface-container-low">
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
                           <Church className="h-4 w-4 shrink-0 text-primary/60" />
                           <span className="font-medium text-on-surface">{l.nombre}</span>
-                          <span
-                            className={`h-2 w-2 shrink-0 rounded-full ${ESTADO_VERIF_META[l.estado_verificacion ?? "sin_verificar"].color}`}
-                            title={ESTADO_VERIF_META[l.estado_verificacion ?? "sin_verificar"].label}
-                          />
+                          <EtiquetaVerif estado={l.estado_verificacion ?? "sin_verificar"} />
                           {l.activo === false && <EtiquetaOculta />}
                         </div>
                       </td>
                       <td className="px-4 py-3 text-on-surface-variant">{l.departamento}</td>
                       <td className="px-4 py-3 text-on-surface-variant max-w-50 truncate">{l.direccion}</td>
                       <td className="px-4 py-3">
-                        {next === "—" ? (
-                          <span className="flex items-center gap-1 text-error">
-                            <AlertTriangle className="h-3.5 w-3.5" />
-                            Sin horarios
-                          </span>
-                        ) : (
-                          <span className="font-medium text-primary">{next}</span>
-                        )}
+                        <TextoHorarios estado={horariosLugar} />
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="flex items-center justify-end gap-1">

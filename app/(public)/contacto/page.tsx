@@ -1,11 +1,13 @@
 "use client";
 
-import { Suspense, useState, useTransition } from "react";
+import { Suspense, useEffect, useState, useTransition } from "react";
 import { unstable_rethrow, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle, ChevronDown, Loader2 } from "lucide-react";
 import { enviarMensaje } from "./actions";
 import { CandleLoader } from "@/app/components/candle-loader";
+import { supabase } from "@/lib/supabase";
+import { exigirOk } from "@/lib/resultado";
 
 const DEPARTAMENTOS_TODOS = [
   "Capital", "Las Heras", "Guaymallén", "Godoy Cruz", "Maipú",
@@ -40,12 +42,30 @@ function ContactoForm() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const [formKey, setFormKey] = useState(0);
+  const [departamento, setDepartamento] = useState(() => {
+    const d = searchParams.get("depto") ?? "";
+    return DEPARTAMENTOS_TODOS.includes(d) ? d : "";
+  });
+  const [capillas, setCapillas] = useState<{ nombre: string; departamento: string }[]>([]);
+
+  // Sugerencias para "Nombre de la capilla": las visibles, filtradas por el
+  // departamento elegido. Se piden recién cuando hace falta (reporte de error).
+  useEffect(() => {
+    if (tipo !== "error_horario" || capillas.length) return;
+    supabase
+      .from("lugares")
+      .select("nombre, departamento")
+      .eq("activo", true)
+      .order("nombre")
+      .then(({ data }) => setCapillas(data ?? []));
+  }, [tipo, capillas.length]);
+  const sugeridas = departamento ? capillas.filter((c) => c.departamento === departamento) : capillas;
 
   function handleSubmit(formData: FormData) {
     startTransition(async () => {
       setError(null);
       try {
-        await enviarMensaje(formData);
+        exigirOk(await enviarMensaje(formData));
         setSuccess(true);
       } catch (e) {
         unstable_rethrow(e);
@@ -59,6 +79,7 @@ function ContactoForm() {
     setTipo("sugerencia");
     setContactoAbierto(false);
     setFormKey((k) => k + 1);
+    setDepartamento("");
   }
 
   return (
@@ -136,7 +157,8 @@ function ContactoForm() {
                 <select
                   id="departamento"
                   name="departamento"
-                  defaultValue=""
+                  value={departamento}
+                  onChange={(e) => setDepartamento(e.target.value)}
                   className="mt-1.5 block w-full appearance-none rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2.5 pr-8 text-sm text-on-surface outline-none transition-colors focus:border-primary"
                 >
                   <option value="" disabled>Seleccioná...</option>
@@ -153,10 +175,17 @@ function ContactoForm() {
                   id="lugar_nombre"
                   name="lugar_nombre"
                   type="text"
+                  list="capillas-sugeridas"
+                  autoComplete="off"
                   defaultValue={capillaInicial}
-                  placeholder="Ej: Parroquia San José"
+                  placeholder={departamento ? `Empezá a escribir: capillas de ${departamento}` : "Empezá a escribir el nombre"}
                   className="mt-1.5 block w-full rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2.5 text-sm text-on-surface outline-none transition-colors placeholder:text-on-surface-variant/50 focus:border-primary"
                 />
+                <datalist id="capillas-sugeridas">
+                  {sugeridas.map((c) => (
+                    <option key={`${c.departamento}-${c.nombre}`} value={c.nombre} />
+                  ))}
+                </datalist>
               </div>
             </div>
           </div>

@@ -614,23 +614,24 @@ export default function HorariosPage() {
             {form.modo === "semanal" && (
             <div>
               <div className="flex items-center justify-between">
-                <label className="text-sm font-medium text-on-surface">
+                <p id="dias-label" className="text-sm font-medium text-on-surface">
                   Días <span className="ml-1 text-xs font-normal text-on-surface-variant">(seleccioná uno o varios)</span>
-                </label>
+                </p>
                 <div className="flex gap-2">
-                  <button type="button" onClick={selectWeekdays}
+                  <button type="button" onClick={selectWeekdays} aria-pressed={weekdaysSelected}
                     className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${weekdaysSelected ? "bg-primary text-on-primary" : "bg-surface-container-high text-on-surface-variant hover:bg-surface-container-highest"}`}>
                     Lun–Vie
                   </button>
-                  <button type="button" onClick={selectWeekend}
+                  <button type="button" onClick={selectWeekend} aria-pressed={weekendSelected}
                     className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${weekendSelected ? "bg-primary text-on-primary" : "bg-surface-container-high text-on-surface-variant hover:bg-surface-container-highest"}`}>
                     Fin de semana
                   </button>
                 </div>
               </div>
-              <div className="mt-2 grid grid-cols-7 gap-1.5">
+              <div role="group" aria-labelledby="dias-label" className="mt-2 grid grid-cols-7 gap-1.5">
                 {DIAS.map(dia => (
                   <button key={dia.value} type="button" onClick={() => toggleDia(dia.value)}
+                    aria-pressed={form.dias.includes(dia.value)} aria-label={dia.label}
                     className={`cursor-pointer rounded-lg py-2.5 text-xs font-semibold transition-colors ${
                       form.dias.includes(dia.value)
                         ? "bg-primary text-on-primary shadow-sm"
@@ -667,7 +668,7 @@ export default function HorariosPage() {
                 {/* Quick time chips */}
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {QUICK_TIMES.map(t => (
-                    <button key={t} type="button" onClick={() => setForm(f => ({ ...f, hora: t }))}
+                    <button key={t} type="button" onClick={() => setForm(f => ({ ...f, hora: t }))} aria-pressed={form.hora === t}
                       className={`cursor-pointer rounded-md px-2 py-0.5 text-xs font-medium tabular-nums transition-colors ${
                         form.hora === t
                           ? "bg-primary text-on-primary"
@@ -701,14 +702,15 @@ export default function HorariosPage() {
 
             {/* ── Temporada ── */}
             <div>
-              <label className="text-sm font-medium text-on-surface">Temporada</label>
+              <p id="temporada-label" className="text-sm font-medium text-on-surface">Temporada</p>
               <p className="mt-0.5 text-xs text-on-surface-variant">
                 Usá &quot;Invierno&quot; o &quot;Verano&quot; si la capilla cambia el horario según la época del año.
               </p>
-              <div className="mt-2 grid grid-cols-3 gap-2">
+              <div role="group" aria-labelledby="temporada-label" className="mt-2 grid grid-cols-3 gap-2">
                 {TEMPORADAS.map(temp => (
                   <button key={temp.value} type="button"
                     onClick={() => setForm(f => ({ ...f, temporada: temp.value }))}
+                    aria-pressed={form.temporada === temp.value}
                     className={`cursor-pointer rounded-lg border py-2.5 text-xs font-medium transition-colors ${
                       form.temporada === temp.value
                         ? TEMP_BTN_ACTIVE[temp.value]

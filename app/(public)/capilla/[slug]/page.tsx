@@ -567,7 +567,7 @@ export default async function CapillaPage({
                     Ayudanos a mantener la información actualizada.
                   </p>
                   <Link
-                    href={`/contacto?tipo=error_horario&capilla=${encodeURIComponent(lugar.nombre)}`}
+                    href={`/contacto?tipo=error_horario&capilla=${encodeURIComponent(lugar.nombre)}&depto=${encodeURIComponent(lugar.departamento)}`}
                     className="mt-3 inline-flex items-center gap-1.5
                                text-sm font-medium text-primary
                                hover:underline"

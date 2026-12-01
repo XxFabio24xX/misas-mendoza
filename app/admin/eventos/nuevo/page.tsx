@@ -14,12 +14,6 @@ import { CandleLoader } from "@/app/components/candle-loader";
 import { exigirOk } from "@/lib/resultado";
 import { useAvisoCambiosSinGuardar } from "@/hooks/useAvisoCambiosSinGuardar";
 
-const HORARIOS = Array.from({ length: 96 }, (_, i) => {
-  const h = String(Math.floor(i / 4)).padStart(2, "0");
-  const m = String((i % 4) * 15).padStart(2, "0");
-  return `${h}:${m}`;
-});
-
 type Lugar = { id: string; nombre: string; departamento: string };
 
 type EventoBase = {
@@ -246,14 +240,9 @@ function NuevoEventoForm() {
 
           <div>
             <label htmlFor="fecha_inicio_time" className="text-sm font-medium text-on-surface">Hora de inicio</label>
-            <select id="fecha_inicio_time" name="fecha_inicio_time" required defaultValue=""
-              className="mt-1.5 block w-full appearance-none rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2.5 pr-8 text-sm text-on-surface outline-none transition-colors focus:border-primary"
-            >
-              <option value="" disabled>Seleccioná...</option>
-              {HORARIOS.map((t) => (
-                <option key={t} value={t}>{t}</option>
-              ))}
-            </select>
+            <input id="fecha_inicio_time" name="fecha_inicio_time" type="time" required defaultValue=""
+              className="mt-1.5 block w-full rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2.5 text-sm text-on-surface outline-none transition-colors focus:border-primary"
+            />
           </div>
 
           <div>
@@ -265,14 +254,9 @@ function NuevoEventoForm() {
 
           <div>
             <label htmlFor="fecha_fin_time" className="text-sm font-medium text-on-surface">Hora de fin <span className="text-on-surface-variant font-normal">(opcional)</span></label>
-            <select id="fecha_fin_time" name="fecha_fin_time" defaultValue=""
-              className="mt-1.5 block w-full appearance-none rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2.5 pr-8 text-sm text-on-surface outline-none transition-colors focus:border-primary"
-            >
-              <option value="">Sin hora</option>
-              {HORARIOS.map((t) => (
-                <option key={t} value={t}>{t}</option>
-              ))}
-            </select>
+            <input id="fecha_fin_time" name="fecha_fin_time" type="time" defaultValue=""
+              className="mt-1.5 block w-full rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2.5 text-sm text-on-surface outline-none transition-colors focus:border-primary"
+            />
           </div>
 
           <div className="md:col-span-2">

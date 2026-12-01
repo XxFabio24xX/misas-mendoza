@@ -14,6 +14,7 @@ import imageCompression from "browser-image-compression";
 import { Breadcrumb } from "@/app/admin/components/breadcrumb";
 import { exigirOk } from "@/lib/resultado";
 import { useAvisoCambiosSinGuardar } from "@/hooks/useAvisoCambiosSinGuardar";
+import { BuscadorUbicacion } from "@/app/components/buscador-ubicacion";
 
 const LocationPicker = dynamic(
   () => import("@/app/components/location-picker"),
@@ -308,6 +309,7 @@ export default function NuevaCapillaPage() {
               <p className={`text-sm ${pinUbicado ? "text-on-surface-variant" : "font-medium text-on-surface"}`}>
                 {pinUbicado ? "Ubicación marcada. Podés ajustarla arrastrando el pin." : "Tocá el mapa donde está la capilla (obligatorio)."}
               </p>
+              <BuscadorUbicacion onUbicar={(newLat, newLng) => { setLat(newLat); setLng(newLng); setPinUbicado(true); setSucio(true); }} />
               <LocationPicker lat={lat} lng={lng} onChange={(newLat, newLng) => { setLat(newLat); setLng(newLng); setPinUbicado(true); setSucio(true); }} />
             </div>
             <div>
