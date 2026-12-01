@@ -9,6 +9,7 @@ import {
   horaEnFranja,
   lugarPasaFiltro,
   normalizeText,
+  proximaMisa,
   resumenHorarios,
   temporadaEfectiva,
   temporadaPorFecha,
@@ -46,6 +47,25 @@ describe("formatDistancia", () => {
     expect(formatDistancia(999)).toBe("999m");
     expect(formatDistancia(1000)).toBe("1.0km");
     expect(formatDistancia(1234)).toBe("1.2km");
+  });
+});
+
+describe("proximaMisa", () => {
+  const horarios = [
+    { dia_semana: 0, hora: "10:00:00" }, // domingo
+    { dia_semana: 3, hora: "19:15:00" }, // miércoles
+  ];
+
+  it("devuelve los minutos que faltan, para ordenar", () => {
+    // miércoles 2026-07-15 a las 19:00 → faltan 15 minutos
+    expect(proximaMisa(horarios, { ahora: new Date(2026, 6, 15, 19, 0) })).toEqual({ minutos: 15, etiqueta: "Hoy, 19:15" });
+    // miércoles 20:00 → domingo 10:00 = 4 días menos 10 horas
+    expect(proximaMisa(horarios, { ahora: new Date(2026, 6, 15, 20, 0) })?.minutos).toBe(4 * 1440 + 600 - 1200);
+  });
+
+  it("devuelve null sin misas en la temporada vigente", () => {
+    expect(proximaMisa([], {})).toBeNull();
+    expect(proximaMisa([{ dia_semana: 0, hora: "10:00", temporada: "Verano" }], { temporadaActual: "Invierno" })).toBeNull();
   });
 });
 

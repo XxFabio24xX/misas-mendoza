@@ -24,6 +24,13 @@ export function Footer() {
           className="underline underline-offset-2 hover:text-primary"
         >
           Legal y privacidad
+        </Link>{" "}
+        ·{" "}
+        <Link
+          href="/login"
+          className="underline underline-offset-2 hover:text-primary"
+        >
+          Acceso voluntarios
         </Link>
       </p>
     </footer>

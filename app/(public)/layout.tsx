@@ -29,7 +29,8 @@ export default function PublicLayout({
             <Link
               href="/login"
               className="flex h-10 w-10 items-center justify-center rounded-full border border-outline-variant/30 bg-primary-container/20 text-primary transition-all hover:bg-primary-container/30"
-              aria-label="Perfil"
+              aria-label="Acceso para voluntarios"
+              title="Acceso para voluntarios"
             >
               <User className="h-5 w-5" />
             </Link>

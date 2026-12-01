@@ -10,6 +10,7 @@ import { FavoriteButton } from "@/app/components/favorite-button";
 import { ShareButton } from "@/app/components/share-button";
 import MapWrapper from "@/app/components/map-wrapper";
 import { EstadoTemporada } from "@/app/components/estado-temporada";
+import { MarcaHoy, ProximaMisa } from "@/app/components/proxima-misa";
 import { ArrowRight, CalendarClock, Clock, Cross as CrossIcon, HandHeart, MapPin, MessageSquare, Navigation, Snowflake, Sun } from "lucide-react";
 import { notFound, permanentRedirect } from "next/navigation";
 
@@ -120,6 +121,7 @@ function groupByDay(horarios: Horario[]) {
   }
 
   return groups.map((g) => ({
+    days: g.days,
     label:
       g.days.length === 1
         ? DAYS_FULL[g.days[0]]
@@ -399,7 +401,7 @@ export default async function CapillaPage({
               <div className="mt-6 rounded-xl border border-outline-variant/50 bg-surface-container-low p-4">
                 <p className="flex items-center gap-2 text-sm font-semibold text-on-surface">
                   <CrossIcon className="h-4 w-4 text-primary" />
-                  Confesiones Disponibles
+                  Confesiones disponibles
                 </p>
               </div>
             )}
@@ -423,10 +425,18 @@ export default async function CapillaPage({
             )}
 
             {horarios.length > 0 && (
+              <ProximaMisa
+                // Solo misas: un rosario o una adoración no es "la próxima misa".
+                horarios={horarios.filter((h) => (h.tipo_actividad ?? "Misa") === "Misa")}
+                forzada={lugar.temporada_actual}
+              />
+            )}
+
+            {horarios.length > 0 && (
               <section className="mt-8">
                 <h2 className="flex items-center gap-2 text-lg font-semibold text-on-surface">
                   <Clock className="h-5 w-5 text-primary" />
-                  Horarios de Misa
+                  Horarios de misa
                 </h2>
 
                 {temporadasPresentes.length > 1 && (
@@ -472,6 +482,7 @@ export default async function CapillaPage({
                                 }`}
                               >
                                 {group.label}
+                                <MarcaHoy dias={group.days} temporada={temporada} forzada={lugar.temporada_actual} />
                               </p>
                               <div className="text-right">
                                 <p className="text-sm tabular-nums text-on-surface-variant">
@@ -524,16 +535,24 @@ export default async function CapillaPage({
               </section>
             )}
 
-            <div className="mt-8 lg:hidden">
-              <h2 className="flex items-center gap-2 text-lg font-semibold text-on-surface">
+          </div>
+
+          {/* Un solo mapa (antes había uno para celular y otro para escritorio,
+              y los dos descargaban sus mosaicos). En celular va después de los
+              horarios; en escritorio, fijo en la columna derecha. */}
+          <div className="mt-8 lg:col-span-1 lg:row-span-2 lg:mt-0">
+            <div className="glass-card ambient-shadow rounded-xl border border-white/20 p-4 md:p-6 lg:sticky lg:top-24">
+              <h2 className="mb-4 flex items-center gap-2 border-b border-outline-variant/30 pb-4 text-lg font-semibold text-on-surface">
                 <Navigation className="h-5 w-5 text-primary" />
                 Cómo llegar
               </h2>
-              <div className="mt-3">
+              <div>
                 <MapWrapper lat={lugar.lat} lng={lugar.lng} nombre={lugar.nombre} />
               </div>
             </div>
+          </div>
 
+          <div className="lg:col-span-2">
             <div className="mt-8 rounded-2xl bg-surface-container-high p-6">
               <div className="flex items-start gap-3">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center
@@ -557,18 +576,6 @@ export default async function CapillaPage({
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                 </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="hidden lg:col-span-1 lg:block">
-            <div className="sticky top-24 glass-card rounded-xl border border-white/20 p-6 ambient-shadow">
-              <h2 className="mb-4 flex items-center gap-2 border-b border-outline-variant/30 pb-4 text-lg font-semibold text-on-surface">
-                <Navigation className="h-5 w-5 text-primary" />
-                Cómo llegar
-              </h2>
-              <div>
-                <MapWrapper lat={lugar.lat} lng={lugar.lng} nombre={lugar.nombre} />
               </div>
             </div>
           </div>

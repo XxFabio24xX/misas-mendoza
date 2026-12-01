@@ -54,15 +54,23 @@ export function temporadaVigente(
  * cuando una mensual está marcada con reemplaza_dia (ej.: misa de los
  * enfermos que cancela las misas normales cuando cae sábado o domingo).
  */
-export function findNextMisa(horarios: HorarioBase[], opts?: FindNextMisaOpts): string {
+export type ProximaMisaInfo = {
+  /** Minutos desde ahora hasta esa misa (para ordenar). */
+  minutos: number;
+  /** "Hoy, 19:00" / "Sáb, 18:00". */
+  etiqueta: string;
+};
+
+/** La próxima misa de un lugar, o null si no tiene ninguna en la temporada vigente. */
+export function proximaMisa(horarios: HorarioBase[], opts?: FindNextMisaOpts): ProximaMisaInfo | null {
   const ahora = opts?.ahora ?? new Date();
   const vigentes = horarios.filter((h) => temporadaVigente(h, opts?.temporadaActual));
-  if (!vigentes.length) return "—";
+  if (!vigentes.length) return null;
 
-  const fmt = (h: { hora: string }) => h.hora.slice(0, 5);
   const horaActual = `${String(ahora.getHours()).padStart(2, "0")}:${String(
     ahora.getMinutes(),
   ).padStart(2, "0")}`;
+  const minutosAhora = ahora.getHours() * 60 + ahora.getMinutes();
 
   // 62 días cubre dos ciclos mensuales completos (incluye dia_mes = 31).
   for (let offset = 0; offset < 62; offset++) {
@@ -81,11 +89,17 @@ export function findNextMisa(horarios: HorarioBase[], opts?: FindNextMisaOpts): 
     if (!candidatas.length) continue;
 
     candidatas.sort((a, b) => a.hora.localeCompare(b.hora));
+    const hora = candidatas[0].hora.slice(0, 5);
+    const [hh, mm] = hora.split(":").map(Number);
     const label = offset === 0 ? "Hoy" : DAYS_SHORT[fecha.getDay()];
-    return `${label}, ${fmt(candidatas[0])}`;
+    return { minutos: offset * 1440 + hh * 60 + mm - minutosAhora, etiqueta: `${label}, ${hora}` };
   }
 
-  return "—";
+  return null;
+}
+
+export function findNextMisa(horarios: HorarioBase[], opts?: FindNextMisaOpts): string {
+  return proximaMisa(horarios, opts)?.etiqueta ?? "—";
 }
 
 /** Minúsculas y sin tildes/diacríticos, para búsquedas ("señora" ≈ "senora"). */

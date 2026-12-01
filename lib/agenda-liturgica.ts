@@ -147,3 +147,16 @@ export function avisosParaFecha(fecha: string): AvisoLiturgico[] {
     .filter((a) => a.desde <= fecha && fecha <= a.hasta)
     .sort((a, b) => a.hasta.localeCompare(b.hasta));
 }
+
+/**
+ * Las próximas `cantidad` fechas del calendario desde `fecha` (incluye las que
+ * están en curso), ordenadas por el día de la fiesta. Para la Agenda cuando no
+ * hay actividades de parroquias cargadas.
+ */
+export function proximosAvisos(fecha: string, cantidad = 3): AvisoLiturgico[] {
+  const año = Number(fecha.slice(0, 4));
+  return [...avisosDelAño(año), ...avisosDelAño(año + 1)]
+    .filter((a) => a.hasta >= fecha)
+    .sort((a, b) => a.hasta.localeCompare(b.hasta))
+    .slice(0, cantidad);
+}

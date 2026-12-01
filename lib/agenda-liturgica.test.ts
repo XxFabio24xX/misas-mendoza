@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avisosParaFecha, fechaTexto } from "./agenda-liturgica";
+import { avisosParaFecha, fechaTexto, proximosAvisos } from "./agenda-liturgica";
 
 const titulos = (fecha: string) => avisosParaFecha(fecha).map((a) => a.titulo);
 
@@ -45,5 +45,16 @@ describe("avisosParaFecha", () => {
 describe("fechaTexto", () => {
   it("formatea día de la semana, día y mes", () => {
     expect(fechaTexto("2026-12-08")).toBe("martes 8 de diciembre");
+  });
+});
+
+describe("proximosAvisos", () => {
+  it("devuelve las próximas fiestas en orden, incluida la que está en curso", () => {
+    const ids = proximosAvisos("2026-12-01").map((a) => a.id);
+    expect(ids).toEqual(["inmaculada-2026", "navidad-2026", "madre-de-dios-2027"]);
+  });
+
+  it("pasa al año siguiente después de Navidad", () => {
+    expect(proximosAvisos("2026-12-26", 1)[0].id).toBe("madre-de-dios-2027");
   });
 });
