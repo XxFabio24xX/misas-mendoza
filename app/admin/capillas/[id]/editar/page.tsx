@@ -133,6 +133,8 @@ export default function EditarCapillaPage() {
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [esEditor, setEsEditor] = useState(false);
+  // Editor y admin de departamento solo operan en el suyo: el campo queda fijo.
+  const [deptoFijo, setDeptoFijo] = useState<string | null>(null);
   const [rol, setRol] = useState<string>("editor");
   const [hayCambios, setHayCambios] = useState(false);
   const [confirmarEliminar, setConfirmarEliminar] = useState(false);
@@ -153,10 +155,12 @@ export default function EditarCapillaPage() {
       if (!user) return;
       const { data: perfil } = await supabase
         .from("perfiles")
-        .select("rol")
+        .select("rol, departamento_asignado")
         .eq("id", user.id)
         .maybeSingle();
       setEsEditor(perfil?.rol === "editor");
+      const fijo = perfil && perfil.rol !== "super_admin" ? (perfil.departamento_asignado as string | null) : null;
+      setDeptoFijo(fijo);
       setRol(perfil?.rol ?? "editor");
     })();
   }, []);
@@ -318,7 +322,7 @@ export default function EditarCapillaPage() {
         { label: lugar?.nombre ?? "Editar" },
       ]} />
       <div className="flex-1">
-        <h1 className="text-xl font-semibold text-on-surface md:text-2xl">Editar Capilla</h1>
+        <h1 className="text-xl font-semibold text-on-surface md:text-2xl">Editar capilla</h1>
         <p className="mt-0.5 text-sm text-on-surface-variant">Modificá los datos de la capilla.</p>
       </div>
 
@@ -362,11 +366,14 @@ export default function EditarCapillaPage() {
                 className="mt-1.5 block w-full appearance-none rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2.5 pr-8 text-sm text-on-surface outline-none transition-colors focus:border-primary"
               >
                 <option value="" disabled>Seleccioná...</option>
-                {DEPARTAMENTOS.map((d) => (<option key={d} value={d}>{d}</option>))}
+                {(deptoFijo ? [deptoFijo] : DEPARTAMENTOS).map((d) => (<option key={d} value={d}>{d}</option>))}
               </select>
+              {deptoFijo && (
+                <p className="mt-1 text-xs text-on-surface-variant">Tu cuenta opera en {deptoFijo}.</p>
+              )}
             </div>
             <div>
-              <label htmlFor="decanato" className="text-sm font-medium text-on-surface">Decanato <span className="text-on-surface-variant font-normal">(opcional)</span></label>
+              <label htmlFor="decanato" className="text-sm font-medium text-on-surface">Decanato <span className="text-on-surface-variant font-normal">(opcional: la zona pastoral a la que pertenece)</span></label>
               <input id="decanato" name="decanato" type="text" defaultValue={lugar?.decanato ?? ""}
                 placeholder="Ej: Decanato Centro"
                 onChange={marcarCambio}
@@ -417,7 +424,7 @@ export default function EditarCapillaPage() {
               />
             </div>
             <div>
-              <label htmlFor="sitio_web" className="text-sm font-medium text-on-surface">Sitio Web <span className="text-on-surface-variant font-normal">(opcional)</span></label>
+              <label htmlFor="sitio_web" className="text-sm font-medium text-on-surface">Sitio web <span className="text-on-surface-variant font-normal">(opcional)</span></label>
               <input id="sitio_web" name="sitio_web" type="url" defaultValue={lugar?.sitio_web ?? ""}
                 placeholder="https://ejemplo.com"
                 onChange={marcarCambio}
@@ -425,7 +432,7 @@ export default function EditarCapillaPage() {
               />
             </div>
             <div>
-              <label htmlFor="horario_secretaria" className="text-sm font-medium text-on-surface">Horario Secretaría <span className="text-on-surface-variant font-normal">(opcional)</span></label>
+              <label htmlFor="horario_secretaria" className="text-sm font-medium text-on-surface">Horario de secretaría <span className="text-on-surface-variant font-normal">(opcional)</span></label>
               <input id="horario_secretaria" name="horario_secretaria" type="text" defaultValue={lugar?.horario_secretaria ?? ""}
                 placeholder="Ej: Lun a Vie 9-13 y 16-20"
                 onChange={marcarCambio}
@@ -499,7 +506,7 @@ export default function EditarCapillaPage() {
           <ResumenHorarios horarios={horarios} />
           <div className="mt-5">
             <label htmlFor="notas_horarios" className="text-sm font-medium text-on-surface">
-              Notas de Temporada <span className="font-normal text-on-surface-variant">(opcional)</span>
+              Notas internas sobre los horarios <span className="font-normal text-on-surface-variant">(opcional; no se muestran en el sitio)</span>
             </label>
             <textarea
               id="notas_horarios"
@@ -572,7 +579,7 @@ export default function EditarCapillaPage() {
                   className={`flex items-start gap-3 rounded-xl border p-4 cursor-pointer transition-all ${
                     estadoVerif === value
                       ? `${color} bg-surface-container`
-                      : "border-outline-variant/20 text-on-surface-variant/60 hover:border-outline-variant/40"
+                      : "border-outline-variant/20 text-on-surface-variant hover:border-outline-variant/40"
                   }`}
                 >
                   <input

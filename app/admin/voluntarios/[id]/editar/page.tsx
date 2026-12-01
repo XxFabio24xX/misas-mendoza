@@ -89,13 +89,14 @@ export default function EditarVoluntarioPage() {
       <div className="flex items-center gap-3">
         <Link
           href="/admin/voluntarios"
-          className="rounded-lg p-2 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-on-surface"
+          aria-label="Volver a voluntarios"
+          className="rounded-lg p-2.5 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-on-surface"
         >
-          <ArrowLeft className="h-5 w-5" />
+          <ArrowLeft className="h-5 w-5" aria-hidden="true" />
         </Link>
         <div>
           <h1 className="text-xl font-semibold text-on-surface md:text-2xl">
-            Editar Voluntario
+            Editar voluntario
           </h1>
           <p className="mt-0.5 text-sm text-on-surface-variant">
             Modificá los datos del coordinador.
@@ -200,7 +201,7 @@ export default function EditarVoluntarioPage() {
             {saving ? (
               <><Loader2 className="h-4 w-4 animate-spin" /> Guardando...</>
             ) : (
-              "Guardar Cambios"
+              "Guardar cambios"
             )}
           </button>
         </div>

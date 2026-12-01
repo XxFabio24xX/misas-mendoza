@@ -34,6 +34,8 @@ export default function NuevaCapillaPage() {
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [esEditor, setEsEditor] = useState(false);
+  // Editor y admin de departamento solo operan en el suyo: el campo queda fijo.
+  const [deptoFijo, setDeptoFijo] = useState<string | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -43,10 +45,12 @@ export default function NuevaCapillaPage() {
       if (!user) return;
       const { data: perfil } = await supabase
         .from("perfiles")
-        .select("rol")
+        .select("rol, departamento_asignado")
         .eq("id", user.id)
         .maybeSingle();
       setEsEditor(perfil?.rol === "editor");
+      const fijo = perfil && perfil.rol !== "super_admin" ? (perfil.departamento_asignado as string | null) : null;
+      setDeptoFijo(fijo);
     })();
   }, []);
 
@@ -124,7 +128,7 @@ export default function NuevaCapillaPage() {
         { label: "Nueva capilla" },
       ]} />
       <div>
-        <h1 className="text-xl font-semibold text-on-surface md:text-2xl">Nueva Capilla</h1>
+        <h1 className="text-xl font-semibold text-on-surface md:text-2xl">Nueva capilla</h1>
         <p className="mt-0.5 text-sm text-on-surface-variant">Registrá una nueva capilla, parroquia o santuario.</p>
       </div>
 
@@ -159,15 +163,18 @@ export default function NuevaCapillaPage() {
             </div>
             <div>
               <label htmlFor="departamento" className="text-sm font-medium text-on-surface">Departamento</label>
-              <select id="departamento" name="departamento" required defaultValue=""
+              <select key={deptoFijo ?? "todos"} id="departamento" name="departamento" required defaultValue={deptoFijo ?? ""}
                 className="mt-1.5 block w-full appearance-none rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2.5 pr-8 text-sm text-on-surface outline-none transition-colors focus:border-primary"
               >
                 <option value="" disabled>Seleccioná...</option>
-                {DEPARTAMENTOS.map((d) => (<option key={d} value={d}>{d}</option>))}
+                {(deptoFijo ? [deptoFijo] : DEPARTAMENTOS).map((d) => (<option key={d} value={d}>{d}</option>))}
               </select>
+              {deptoFijo && (
+                <p className="mt-1 text-xs text-on-surface-variant">Tu cuenta opera en {deptoFijo}.</p>
+              )}
             </div>
             <div>
-              <label htmlFor="decanato" className="text-sm font-medium text-on-surface">Decanato <span className="text-on-surface-variant font-normal">(opcional)</span></label>
+              <label htmlFor="decanato" className="text-sm font-medium text-on-surface">Decanato <span className="text-on-surface-variant font-normal">(opcional: la zona pastoral a la que pertenece)</span></label>
               <input id="decanato" name="decanato" type="text"
                 placeholder="Ej: Decanato Centro"
                 className="mt-1.5 block w-full rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2.5 text-sm text-on-surface outline-none transition-colors placeholder:text-on-surface-variant/50 focus:border-primary"
@@ -213,14 +220,14 @@ export default function NuevaCapillaPage() {
               />
             </div>
             <div>
-              <label htmlFor="sitio_web" className="text-sm font-medium text-on-surface">Sitio Web <span className="text-on-surface-variant font-normal">(opcional)</span></label>
+              <label htmlFor="sitio_web" className="text-sm font-medium text-on-surface">Sitio web <span className="text-on-surface-variant font-normal">(opcional)</span></label>
               <input id="sitio_web" name="sitio_web" type="url"
                 placeholder="https://ejemplo.com"
                 className="mt-1.5 block w-full rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2.5 text-sm text-on-surface outline-none transition-colors placeholder:text-on-surface-variant/50 focus:border-primary"
               />
             </div>
             <div>
-              <label htmlFor="horario_secretaria" className="text-sm font-medium text-on-surface">Horario Secretaría <span className="text-on-surface-variant font-normal">(opcional)</span></label>
+              <label htmlFor="horario_secretaria" className="text-sm font-medium text-on-surface">Horario de secretaría <span className="text-on-surface-variant font-normal">(opcional)</span></label>
               <input id="horario_secretaria" name="horario_secretaria" type="text"
                 placeholder="Ej: Lun a Vie 9-13 y 16-20"
                 className="mt-1.5 block w-full rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2.5 text-sm text-on-surface outline-none transition-colors placeholder:text-on-surface-variant/50 focus:border-primary"
@@ -282,7 +289,7 @@ export default function NuevaCapillaPage() {
           <HorariosGrid />
           <div className="mt-5">
             <label htmlFor="notas_horarios" className="text-sm font-medium text-on-surface">
-              Notas de Temporada <span className="font-normal text-on-surface-variant">(opcional)</span>
+              Notas internas sobre los horarios <span className="font-normal text-on-surface-variant">(opcional; no se muestran en el sitio)</span>
             </label>
             <textarea
               id="notas_horarios"
@@ -343,7 +350,7 @@ export default function NuevaCapillaPage() {
             {isPending ? (
               <><Loader2 className="h-4 w-4 animate-spin" /> Guardando...</>
             ) : (
-              "Guardar Capilla"
+              "Guardar capilla"
             )}
           </button>
         </div>

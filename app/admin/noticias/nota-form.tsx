@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
+import { Bold, Heading2, Italic, Link2, List, Quote } from "lucide-react";
+import { aplicarFormato, type Formato } from "@/lib/markdown-edicion";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import imageCompression from "browser-image-compression";
@@ -18,7 +20,16 @@ type Resultado = { error?: string; enviado?: boolean };
 const INPUT =
   "mt-1.5 block w-full rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2.5 text-sm text-on-surface outline-none transition-colors placeholder:text-on-surface-variant/50 focus:border-primary";
 
-const AYUDA_MARKDOWN = `## Subtítulo   ·   **negrita**   ·   *cursiva*   ·   [link](https://…)   ·   - lista   ·   > cita`;
+const AYUDA_MARKDOWN = "Elegí un texto y tocá un botón para darle formato. Mirá cómo queda en «Vista previa».";
+
+const BOTONES_FORMATO: { formato: Formato; etiqueta: string; Icono: typeof Bold }[] = [
+  { formato: "subtitulo", etiqueta: "Subtítulo", Icono: Heading2 },
+  { formato: "negrita", etiqueta: "Negrita", Icono: Bold },
+  { formato: "cursiva", etiqueta: "Cursiva", Icono: Italic },
+  { formato: "lista", etiqueta: "Lista", Icono: List },
+  { formato: "cita", etiqueta: "Cita", Icono: Quote },
+  { formato: "link", etiqueta: "Link", Icono: Link2 },
+];
 
 export function NotaForm({
   nota,
@@ -37,6 +48,19 @@ export function NotaForm({
   const [sucio, setSucio] = useState(false);
   useAvisoCambiosSinGuardar(sucio);
   const [cuerpo, setCuerpo] = useState(nota?.cuerpo ?? "");
+  const cuerpoRef = useRef<HTMLTextAreaElement>(null);
+
+  function formatear(formato: Formato) {
+    const el = cuerpoRef.current;
+    if (!el) return;
+    const r = aplicarFormato(cuerpo, el.selectionStart, el.selectionEnd, formato);
+    setCuerpo(r.texto);
+    setSucio(true);
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(r.inicio, r.fin);
+    });
+  }
   const [vista, setVista] = useState<"escribir" | "vista">("escribir");
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(nota?.imagen_url ?? null);
@@ -138,8 +162,22 @@ export function NotaForm({
         </div>
         {vista === "escribir" ? (
           <>
-            <textarea id="cuerpo" rows={16} value={cuerpo} onChange={(e) => setCuerpo(e.target.value)}
-              className={`${INPUT} resize-y font-mono leading-relaxed`} />
+            <div role="toolbar" aria-label="Formato del texto" className="mt-1.5 flex flex-wrap gap-1 rounded-t-lg border border-b-0 border-outline-variant bg-surface-container p-1">
+              {BOTONES_FORMATO.map(({ formato, etiqueta, Icono }) => (
+                <button
+                  key={formato}
+                  type="button"
+                  onClick={() => formatear(formato)}
+                  aria-label={etiqueta}
+                  title={etiqueta}
+                  className="flex h-10 w-10 items-center justify-center rounded-md text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface"
+                >
+                  <Icono className="h-4 w-4" />
+                </button>
+              ))}
+            </div>
+            <textarea id="cuerpo" ref={cuerpoRef} rows={16} value={cuerpo} onChange={(e) => setCuerpo(e.target.value)}
+              className={`${INPUT} mt-0! rounded-t-none resize-y leading-relaxed`} />
             <p className="mt-1.5 text-xs text-on-surface-variant">{AYUDA_MARKDOWN}</p>
           </>
         ) : (

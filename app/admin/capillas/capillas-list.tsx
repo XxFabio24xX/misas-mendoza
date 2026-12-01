@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Search, Pencil, Trash2, Church, AlertTriangle, MapPin, Clock, FileWarning, ChevronLeft, ChevronRight } from "lucide-react";
 import { eliminarCapilla, solicitarBajaCapilla } from "./actions";
 import ConfirmDialog from "@/app/components/confirm-dialog";
@@ -67,7 +67,11 @@ export function CapillasList({
   rol: "super_admin" | "admin_departamento" | "editor";
 }) {
   const router = useRouter();
-  const [search, setSearch] = useState("");
+  const pathname = usePathname();
+  const params = useSearchParams();
+  // Búsqueda, departamento, visibilidad y página viven en la URL (?q=&depto=&vis=&pag=):
+  // al volver de editar una capilla la lista queda donde estaba.
+  const [search, setSearchRaw] = useState(() => params.get("q") ?? "");
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -75,15 +79,27 @@ export function CapillasList({
   const [bajaLoading, setBajaLoading] = useState(false);
   const [bajaError, setBajaError] = useState<string | null>(null);
   const [bajaSuccess, setBajaSuccess] = useState<string | null>(null);
-  const [paginaActual, setPaginaActual] = useState(1);
-  const [deptFiltro, setDeptFiltro] = useState<string | null>(null);
-  const [visibilidad, setVisibilidad] = useState<"todas" | "visibles" | "ocultas">("todas");
+  const [paginaActual, setPaginaActual] = useState(() => Math.max(1, Number(params.get("pag")) || 1));
+  const [deptFiltro, setDeptFiltroRaw] = useState<string | null>(() => params.get("depto"));
+  const [visibilidad, setVisibilidadRaw] = useState<"todas" | "visibles" | "ocultas">(() => {
+    const v = params.get("vis");
+    return v === "visibles" || v === "ocultas" ? v : "todas";
+  });
 
-  // Reset a página 1 cuando cambia la búsqueda o el filtro de departamento
+  // Cambiar un filtro vuelve a la página 1.
+  const setSearch = (v: string) => { setSearchRaw(v); setPaginaActual(1); };
+  const setDeptFiltro = (v: string | null) => { setDeptFiltroRaw(v); setPaginaActual(1); };
+  const setVisibilidad = (v: "todas" | "visibles" | "ocultas") => { setVisibilidadRaw(v); setPaginaActual(1); };
+
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPaginaActual(1);
-  }, [search, deptFiltro, visibilidad]);
+    const q = new URLSearchParams();
+    if (search.trim()) q.set("q", search.trim());
+    if (deptFiltro) q.set("depto", deptFiltro);
+    if (visibilidad !== "todas") q.set("vis", visibilidad);
+    if (paginaActual > 1) q.set("pag", String(paginaActual));
+    const destino = q.size ? `${pathname}?${q}` : pathname;
+    if (destino !== `${pathname}${window.location.search}`) router.replace(destino, { scroll: false });
+  }, [search, deptFiltro, visibilidad, paginaActual, pathname, router]);
 
   const handleDelete = async (id: string) => {
     setDeleting(true);
@@ -144,7 +160,9 @@ export function CapillasList({
 
     if (search.trim()) {
       const q = normalizeText(search);
-      result = result.filter((l) => normalizeText(l.nombre).includes(q));
+      result = result.filter(
+        (l) => normalizeText(l.nombre).includes(q) || normalizeText(l.direccion ?? "").includes(q),
+      );
     }
 
     if (deptFiltro) {
@@ -176,7 +194,7 @@ export function CapillasList({
             <h2 className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
               Capillas por departamento
             </h2>
-            <span className="text-xs text-on-surface-variant/60">
+            <span className="text-xs text-on-surface-variant">
               {initialLugares.length} en total
             </span>
           </div>
@@ -295,7 +313,8 @@ export function CapillasList({
           <Search className="h-4 w-4 shrink-0 text-on-surface-variant" />
           <input
             type="text"
-            placeholder={deptFiltro ? `Buscar en ${deptFiltro}...` : "Buscar por nombre..."}
+            aria-label="Buscar capilla por nombre o dirección"
+            placeholder={deptFiltro ? `Buscar en ${deptFiltro} por nombre o calle...` : "Buscar por nombre o calle..."}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="flex-1 bg-transparent text-sm text-on-surface outline-none placeholder:text-on-surface-variant/50"
@@ -380,6 +399,7 @@ export function CapillasList({
                           href={`/admin/capillas/${l.id}/horarios`}
                           className="rounded-lg p-2 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-primary"
                           title="Gestionar horarios de misa"
+                          aria-label={`Gestionar horarios de misa: ${l.nombre ?? ""}`}
                         >
                           <Clock className="h-4 w-4" />
                         </Link>
@@ -387,24 +407,25 @@ export function CapillasList({
                           href={`/admin/capillas/${l.id}/editar`}
                           className="rounded-lg p-2 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-primary"
                           title="Editar capilla"
+                          aria-label={`Editar capilla: ${l.nombre ?? ""}`}
                         >
                           <Pencil className="h-4 w-4" />
                         </Link>
                         {rol !== "editor" ? (
                           <button
                             onClick={() => setDeleteTarget(l.id)}
-                            aria-label="Eliminar capilla"
                             className="rounded-lg p-2 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-error"
                             title="Eliminar"
+                            aria-label={`Eliminar: ${l.nombre ?? ""}`}
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
                         ) : (
                           <button
                             onClick={() => setBajaTarget(l.id)}
-                            aria-label="Solicitar baja de capilla"
                             className="rounded-lg p-2 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-primary"
                             title="Solicitar baja"
+                            aria-label={`Solicitar baja: ${l.nombre ?? ""}`}
                           >
                             <FileWarning className="h-4 w-4" />
                           </button>
@@ -478,6 +499,7 @@ export function CapillasList({
                           <Link
                             href={`/admin/capillas/${l.id}/horarios`}
                             title="Gestionar horarios de misa"
+                            aria-label={`Gestionar horarios de misa: ${l.nombre ?? ""}`}
                             className="inline-flex items-center gap-1.5
                                        rounded-lg px-3 py-1.5 text-sm
                                        text-on-surface-variant border
@@ -492,24 +514,25 @@ export function CapillasList({
                             href={`/admin/capillas/${l.id}/editar`}
                             className="rounded-lg p-2 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-primary"
                             title="Editar capilla"
+                            aria-label={`Editar capilla: ${l.nombre ?? ""}`}
                           >
                             <Pencil className="h-4 w-4" />
                           </Link>
                           {rol !== "editor" ? (
                             <button
                               onClick={() => setDeleteTarget(l.id)}
-                              aria-label="Eliminar capilla"
                               className="rounded-lg p-2 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-error"
                               title="Eliminar"
+                              aria-label={`Eliminar: ${l.nombre ?? ""}`}
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
                           ) : (
                             <button
                               onClick={() => setBajaTarget(l.id)}
-                              aria-label="Solicitar baja de capilla"
                               className="rounded-lg p-2 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-primary"
                               title="Solicitar baja"
+                              aria-label={`Solicitar baja: ${l.nombre ?? ""}`}
                             >
                               <FileWarning className="h-4 w-4" />
                             </button>
@@ -537,7 +560,7 @@ export function CapillasList({
                              text-xs font-medium text-on-surface-variant
                              border border-outline-variant/30
                              hover:border-outline-variant hover:text-on-surface
-                             disabled:opacity-25 disabled:cursor-not-allowed
+                             disabled:opacity-40 disabled:cursor-not-allowed
                              transition-all"
                 >
                   <ChevronLeft className="h-3.5 w-3.5" />
@@ -560,7 +583,7 @@ export function CapillasList({
                     item === "..." ? (
                       <span
                         key={`d-${idx}`}
-                        className="w-7 text-center text-sm text-on-surface-variant/50"
+                        className="w-7 text-center text-sm text-on-surface-variant"
                       >
                         …
                       </span>
@@ -596,7 +619,7 @@ export function CapillasList({
                              text-xs font-medium text-on-surface-variant
                              border border-outline-variant/30
                              hover:border-outline-variant hover:text-on-surface
-                             disabled:opacity-25 disabled:cursor-not-allowed
+                             disabled:opacity-40 disabled:cursor-not-allowed
                              transition-all"
                 >
                   Siguiente
@@ -621,7 +644,7 @@ export function CapillasList({
               </div>
 
               {/* Contador */}
-              <p className="text-[11px] tracking-wide text-on-surface-variant/50">
+              <p className="text-[11px] tracking-wide text-on-surface-variant">
                 Página {paginaActual} de {totalPaginas}
                 <span className="mx-2 opacity-40">·</span>
                 {filtered.length} capillas

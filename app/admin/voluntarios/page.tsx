@@ -31,7 +31,7 @@ export default async function VoluntariosPage() {
       <div className="flex flex-col items-start gap-4 md:flex-row md:items-center md:justify-between">
         <div>
           <h1 className="text-xl font-semibold text-on-surface md:text-2xl">
-            Gestión de Voluntarios
+            Voluntarios
           </h1>
           <p className="mt-0.5 text-sm text-on-surface-variant">
             Administrá los accesos, roles y departamentos asignados a los coordinadores.

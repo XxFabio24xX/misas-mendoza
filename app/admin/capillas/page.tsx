@@ -57,7 +57,7 @@ export default async function CapillasPage({
       <div className="flex flex-col items-start gap-4 md:flex-row md:items-center md:justify-between">
         <div>
           <h1 className="text-xl font-semibold text-on-surface md:text-2xl">
-            Gestión de Capillas
+            Capillas
           </h1>
           <p className="mt-0.5 text-sm text-on-surface-variant">
             Administrá las capillas, parroquias y santuarios registrados.

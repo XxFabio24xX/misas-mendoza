@@ -269,9 +269,9 @@ async function aplicarSolicitudHorario(datos: Record<string, unknown>) {
   const accion = datos.accion as string;
 
   if (accion === "agregar") {
-    const { error } = await supabaseAdmin
-      .from("horarios")
-      .insert(datos.horario as Record<string, unknown>);
+    // Una propuesta puede traer varios días de una vez (datos.horarios) o uno solo (datos.horario).
+    const filas = Array.isArray(datos.horarios) ? datos.horarios : [datos.horario];
+    const { error } = await supabaseAdmin.from("horarios").insert(filas as Record<string, unknown>[]);
     if (error) throw new Error(error.message);
     return;
   }
@@ -279,7 +279,7 @@ async function aplicarSolicitudHorario(datos: Record<string, unknown>) {
   // Si el horario ya no existe (lo borró o cambió otra persona), el delete/update
   // no afecta ninguna fila y no da error: hay que avisarlo en vez de dar la
   // solicitud por aprobada sin haber hecho nada.
-  const yaNoExiste = new Error(
+  const yaNoExiste = new ErrorUsuario(
     "Ese horario ya no existe: alguien lo cambió después de la propuesta. Rechazala y pedí que la vuelvan a enviar.",
   );
 

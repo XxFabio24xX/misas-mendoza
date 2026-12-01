@@ -66,7 +66,7 @@ export function NoticiasList({ notas, esEditor = false }: { notas: NotaPanel[]; 
 
       {visibles.length === 0 ? (
         <div className="mt-6 flex flex-col items-center gap-2 rounded-xl bg-surface-container-low py-12 text-center">
-          <Newspaper className="h-8 w-8 text-on-surface-variant/50" />
+          <Newspaper className="h-8 w-8 text-on-surface-variant" />
           <p className="text-sm text-on-surface-variant">
             {notas.length === 0 ? "Todavía no hay notas. Escribí la primera." : "No hay notas con ese título."}
           </p>

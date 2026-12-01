@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Search, Pencil, Trash2, Calendar, MapPin, Clock, Copy } from "lucide-react";
@@ -36,6 +36,8 @@ function formatFecha(inicio: string, fin?: string): string {
   return `${format(s, "EEE d MMM", { locale: es })} - ${format(e, "EEE d MMM", { locale: es })}`;
 }
 
+const sinSuscripcion = () => () => {};
+
 export function EventosList({ initialEventos, esEditor = false }: { initialEventos: Evento[]; esEditor?: boolean }) {
   const router = useRouter();
   const [search, setSearch] = useState("");
@@ -58,23 +60,55 @@ export function EventosList({ initialEventos, esEditor = false }: { initialEvent
     setDeleting(false);
   };
 
-  const filtered = useMemo(
+  // Próximas (de la más cercana a la más lejana) y pasadas (la más reciente
+  // primero). "Ahora" se toma en el navegador, al minuto.
+  const [pestaña, setPestaña] = useState<"proximas" | "pasadas">("proximas");
+  const ahora = useSyncExternalStore(sinSuscripcion, () => Math.floor(Date.now() / 60_000) * 60_000, () => 0);
+  const termino = (e: Evento) => new Date(e.fecha_fin ?? e.fecha_inicio).getTime() < ahora;
+
+  const buscados = useMemo(
     () =>
       search.trim()
-        ? initialEventos.filter((e) =>
-            normalizeText(e.titulo).includes(normalizeText(search)),
-          )
+        ? initialEventos.filter((e) => normalizeText(e.titulo).includes(normalizeText(search)))
         : initialEventos,
     [initialEventos, search],
   );
+  const proximas = buscados
+    .filter((e) => !termino(e))
+    .sort((a, b) => a.fecha_inicio.localeCompare(b.fecha_inicio));
+  const pasadas = buscados.filter(termino);
+  const filtered = pestaña === "proximas" ? proximas : pasadas;
 
   return (
     <>
-      <div className="mt-6">
+      <div role="tablist" aria-label="Actividades" className="mt-6 flex gap-1.5">
+        {([
+          ["proximas", "Próximas", proximas.length],
+          ["pasadas", "Pasadas", pasadas.length],
+        ] as const).map(([valor, etiqueta, cant]) => (
+          <button
+            key={valor}
+            type="button"
+            role="tab"
+            aria-selected={pestaña === valor}
+            onClick={() => setPestaña(valor)}
+            className={`min-h-10 rounded-lg border px-3.5 py-1.5 text-sm font-medium transition-colors ${
+              pestaña === valor
+                ? "border-transparent bg-primary text-on-primary"
+                : "border-outline-variant/50 text-on-surface-variant hover:bg-surface-container"
+            }`}
+          >
+            {etiqueta} <span className="opacity-75">({cant})</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-4">
         <div className="flex items-center gap-2 border-b border-outline-variant bg-transparent px-1 py-2.5">
           <Search className="h-4 w-4 shrink-0 text-on-surface-variant" />
           <input
             type="text"
+            aria-label="Buscar actividad por título"
             placeholder="Buscar por título..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -86,8 +120,12 @@ export function EventosList({ initialEventos, esEditor = false }: { initialEvent
       {filtered.length === 0 && (
         <p className="mt-12 text-center text-sm text-on-surface-variant">
           {initialEventos.length === 0
-            ? "No hay eventos registrados."
-            : "No se encontraron eventos."}
+            ? "Todavía no hay actividades cargadas."
+            : search.trim()
+              ? "No se encontraron actividades con ese título."
+              : pestaña === "proximas"
+                ? "No hay actividades próximas."
+                : "No hay actividades pasadas."}
         </p>
       )}
 
@@ -139,6 +177,7 @@ export function EventosList({ initialEventos, esEditor = false }: { initialEvent
                       href={`/admin/eventos/nuevo?duplicar=${e.id}`}
                       className="rounded-lg p-2 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-primary"
                       title="Duplicar"
+                      aria-label={`Duplicar: ${e.titulo ?? ""}`}
                     >
                       <Copy className="h-4 w-4" />
                     </Link>
@@ -146,6 +185,7 @@ export function EventosList({ initialEventos, esEditor = false }: { initialEvent
                       href={`/admin/eventos/${e.id}/editar`}
                       className="rounded-lg p-2 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-primary"
                       title="Editar"
+                      aria-label={`Editar: ${e.titulo ?? ""}`}
                     >
                       <Pencil className="h-4 w-4" />
                     </Link>
@@ -153,6 +193,7 @@ export function EventosList({ initialEventos, esEditor = false }: { initialEvent
                       onClick={() => setDeleteTarget(e.id)}
                       className="rounded-lg p-2 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-error"
                       title="Eliminar"
+                      aria-label={`Eliminar: ${e.titulo ?? ""}`}
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -226,6 +267,7 @@ export function EventosList({ initialEventos, esEditor = false }: { initialEvent
                           href={`/admin/eventos/nuevo?duplicar=${e.id}`}
                           className="rounded-lg p-2 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-primary"
                           title="Duplicar"
+                          aria-label={`Duplicar: ${e.titulo ?? ""}`}
                         >
                           <Copy className="h-4 w-4" />
                         </Link>
@@ -233,6 +275,7 @@ export function EventosList({ initialEventos, esEditor = false }: { initialEvent
                           href={`/admin/eventos/${e.id}/editar`}
                           className="rounded-lg p-2 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-primary"
                           title="Editar"
+                          aria-label={`Editar: ${e.titulo ?? ""}`}
                         >
                           <Pencil className="h-4 w-4" />
                         </Link>
@@ -240,6 +283,7 @@ export function EventosList({ initialEventos, esEditor = false }: { initialEvent
                           onClick={() => setDeleteTarget(e.id)}
                           className="rounded-lg p-2 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-error"
                           title="Eliminar"
+                          aria-label={`Eliminar: ${e.titulo ?? ""}`}
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>

@@ -8,6 +8,7 @@ import { ArrowLeft, ArrowRight, CheckCircle2, Clock, ExternalLink, Loader2, MapP
 import { agruparPorDias } from "@/lib/misas-utils";
 import { revisarCapillaOculta } from "../actions";
 import { useAvisoCambiosSinGuardar } from "@/hooks/useAvisoCambiosSinGuardar";
+import ConfirmDialog from "@/app/components/confirm-dialog";
 import { exigirOk } from "@/lib/resultado";
 
 // Leaflet toca window al importarse: siempre sin SSR.
@@ -47,6 +48,7 @@ export function RevisionOculta({
   const [movido, setMovido] = useState(false);
   const [mensaje, setMensaje] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
   const [pendiente, startTransition] = useTransition();
+  const [confirmarSinHorarios, setConfirmarSinHorarios] = useState(false);
   // "Saltear" o "Anterior" con el pin movido sin guardar: avisar antes de perderlo.
   useAvisoCambiosSinGuardar(movido);
 
@@ -82,7 +84,7 @@ export function RevisionOculta({
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
         <p className="text-on-surface-variant">
           <span className="font-semibold text-on-surface">{posicion}</span> de {total} ocultas
-          <span className="text-on-surface-variant/70"> · {conHorarios} con horarios (van primero)</span>
+          <span className="text-on-surface-variant"> · {conHorarios} con horarios (van primero)</span>
         </p>
         <div className="flex gap-2">
           {anteriorId && (
@@ -132,7 +134,7 @@ export function RevisionOculta({
               </p>
             )}
             {parroquia && <p className="mt-2 text-sm text-on-surface-variant">{parroquia}</p>}
-            {aviso && <p className="mt-1 text-xs text-on-surface-variant/70">{aviso}</p>}
+            {aviso && <p className="mt-1 text-xs text-on-surface-variant">{aviso}</p>}
             <a href={`https://www.google.com/maps/search/?api=1&query=${busqueda}`} target="_blank" rel="noopener noreferrer"
               className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
               Buscar en Google Maps <ExternalLink className="h-3.5 w-3.5" />
@@ -157,7 +159,7 @@ export function RevisionOculta({
             ) : (
               <p className="mt-2 text-sm text-on-surface-variant">Sin horarios. Podés activarla igual o cargarlos primero.</p>
             )}
-            <Link href={`/admin/capillas/${lugar.id}/horarios`} className="mt-3 inline-block text-sm font-medium text-primary hover:underline">
+            <Link href={`/admin/capillas/${lugar.id}/horarios?volver=revisar`} className="mt-3 inline-block text-sm font-medium text-primary hover:underline">
               {porTemporada.length ? "Editar horarios" : "Cargar horarios"} →
             </Link>
           </div>
@@ -169,7 +171,7 @@ export function RevisionOculta({
           )}
 
           <div className="space-y-2">
-            <button type="button" onClick={() => guardar(true)} disabled={pendiente}
+            <button type="button" onClick={() => (porTemporada.length ? guardar(true) : setConfirmarSinHorarios(true))} disabled={pendiente}
               className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-on-primary transition-colors hover:bg-primary-container hover:text-on-primary-container disabled:opacity-50">
               {pendiente ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
               Ubicación correcta, activar
@@ -184,6 +186,18 @@ export function RevisionOculta({
           </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmarSinHorarios}
+        title="Activar sin horarios"
+        message={`"${lugar.nombre}" va a aparecer en el sitio sin horarios de misa: quien entre va a ver que todavía no los tenemos. Si los conseguís, conviene cargarlos antes.`}
+        confirmLabel="Activar igual"
+        variant="primario"
+        loadingLabel="Activando..."
+        loading={pendiente}
+        onConfirm={() => { setConfirmarSinHorarios(false); guardar(true); }}
+        onCancel={() => setConfirmarSinHorarios(false)}
+      />
     </div>
   );
 }
