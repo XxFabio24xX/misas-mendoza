@@ -34,5 +34,7 @@ export function nombreSolicitud(s: SolicitudBase): string {
   }
   if (s.lugares) return recurso === "horarios" ? `Horarios de ${s.lugares.nombre}` : s.lugares.nombre;
   if (s.tipo === "alta") return typeof datos.nombre === "string" ? `Nueva capilla: ${datos.nombre}` : "Nueva capilla";
+  // Baja aprobada: la capilla ya no existe, el nombre quedó guardado al aprobar.
+  if (typeof datos.nombre === "string") return `${datos.nombre} (eliminada)`;
   return "Capilla que ya no existe";
 }
