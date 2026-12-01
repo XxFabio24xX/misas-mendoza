@@ -46,6 +46,8 @@ export default async function MapaPage({
     const { data: horariosData } = await supabasePublic
       .from("horarios")
       .select("id, lugar_id, dia_semana, dia_mes, hora, temporada, reemplaza_dia")
+      // "Próxima misa": las celebraciones de la Palabra no cuentan.
+      .eq("tipo_actividad", "Misa")
       .in(
         "lugar_id",
         lugaresBase.map((l) => l.id),
