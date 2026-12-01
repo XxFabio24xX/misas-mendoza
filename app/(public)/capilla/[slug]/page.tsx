@@ -169,6 +169,9 @@ const getLugarBySlug = cache(async (slug: string): Promise<Lugar | null> => {
     .from("lugares")
     .select(LUGAR_COLS)
     .eq("slug", slug)
+    // Las ocultas (activo = false) no se publican: la RLS de lugares deja leerlas,
+    // así que el filtro tiene que estar acá.
+    .eq("activo", true)
     .maybeSingle();
   return (data as unknown as Lugar) ?? null;
 });
@@ -397,6 +400,24 @@ export default async function CapillaPage({
                   Confesiones Disponibles
                 </p>
               </div>
+            )}
+
+            {horarios.length === 0 && (
+              <section className="mt-8 rounded-xl border border-dashed border-outline-variant/60 p-5">
+                <h2 className="flex items-center gap-2 text-base font-semibold text-on-surface">
+                  <Clock className="h-5 w-5 text-primary" />
+                  Horarios de misa
+                </h2>
+                <p className="mt-2 text-sm leading-relaxed text-on-surface-variant">
+                  Todavía no tenemos los horarios de misa de este lugar.
+                  {lugar.telefono ? " Podés consultarlos llamando a la secretaría." : ""} Si los
+                  conocés,{" "}
+                  <Link href="/contacto" className="font-medium text-primary hover:underline">
+                    contanos
+                  </Link>{" "}
+                  y los cargamos.
+                </p>
+              </section>
             )}
 
             {horarios.length > 0 && (
