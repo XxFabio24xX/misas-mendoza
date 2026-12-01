@@ -6,7 +6,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import Link from "next/link";
 import { LocateFixed, LocateOff } from "lucide-react";
-import { diasDesdeGrupoParam, lugarPasaFiltro, type FranjaHoraria, type HorarioBase } from "@/lib/misas-utils";
+import { diasDesdeGrupoParam, lugarPasaFiltro, temporadaEfectiva, type FranjaHoraria, type HorarioBase } from "@/lib/misas-utils";
 
 const icon = L.divIcon({
   className: "",
@@ -146,7 +146,7 @@ export default function GlobalMap({ lugares, diaParam = null, horarioParam = nul
       lugarPasaFiltro(l.horarios ?? [], {
         selectedDias,
         horarioFilter: horarioParam,
-        temporadaActual: l.temporada_actual,
+        temporadaActual: temporadaEfectiva(l.temporada_actual),
       }),
     );
   }, [lugares, selectedDias, horarioParam]);

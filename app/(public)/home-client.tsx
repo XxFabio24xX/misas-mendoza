@@ -25,6 +25,7 @@ import {
   grupoParamDesdeDias,
   lugarPasaFiltro,
   normalizeText,
+  temporadaEfectiva,
   temporadaVigente,
   type FranjaHoraria,
 } from "@/lib/misas-utils";
@@ -257,7 +258,7 @@ function HomeContent() {
         lugarPasaFiltro(horariosMap.get(p.id) ?? [], {
           selectedDias,
           horarioFilter,
-          temporadaActual: p.temporada_actual,
+          temporadaActual: temporadaEfectiva(p.temporada_actual),
         }),
       );
     }
@@ -526,7 +527,7 @@ function HomeContent() {
             const misasParaCard = esFiltroPorHoy
               ? misas.filter((h) => {
                   if (h.dia_semana !== hoy) return false;
-                  if (!temporadaVigente(h, place.temporada_actual)) return false;
+                  if (!temporadaVigente(h, temporadaEfectiva(place.temporada_actual))) return false;
                   const [hs, ms] = h.hora.split(":").map(Number);
                   return hs * 60 + ms > minutosAhora;
                 })
@@ -578,7 +579,7 @@ function HomeContent() {
                   </p>
                   <p className="flex items-center gap-2 text-base font-medium text-primary">
                     <Clock className="h-4 w-4" />
-                    {findNextMisa(misasParaCard, { temporadaActual: place.temporada_actual })}
+                    {findNextMisa(misasParaCard, { temporadaActual: temporadaEfectiva(place.temporada_actual) })}
                   </p>
                 </div>
 

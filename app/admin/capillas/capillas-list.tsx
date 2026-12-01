@@ -7,7 +7,7 @@ import { Search, Pencil, Trash2, Church, AlertTriangle, MapPin, Clock, FileWarni
 import { eliminarCapilla, solicitarBajaCapilla } from "./actions";
 import ConfirmDialog from "@/app/components/confirm-dialog";
 import SolicitudBajaDialog from "@/app/components/solicitud-baja-dialog";
-import { findNextMisa, normalizeText } from "@/lib/misas-utils";
+import { findNextMisa, normalizeText, temporadaEfectiva } from "@/lib/misas-utils";
 
 type Lugar = {
   id: string;
@@ -317,7 +317,7 @@ export function CapillasList({
           <div className="mt-4 space-y-3 md:hidden">
             {capillasPaginadas.map((l) => {
               const misas = horMap.get(l.id) ?? [];
-              const next = findNextMisa(misas, { temporadaActual: l.temporada_actual });
+              const next = findNextMisa(misas, { temporadaActual: temporadaEfectiva(l.temporada_actual) });
               return (
                 <div key={l.id} className="rounded-xl bg-secondary-container p-4 shadow-[0_4px_16px_rgba(118,146,131,0.06)]">
                   <div className="flex items-start justify-between gap-2">
@@ -402,7 +402,7 @@ export function CapillasList({
               <tbody className="divide-y divide-outline-variant/10">
                 {capillasPaginadas.map((l) => {
                   const misas = horMap.get(l.id) ?? [];
-                  const next = findNextMisa(misas, { temporadaActual: l.temporada_actual });
+                  const next = findNextMisa(misas, { temporadaActual: temporadaEfectiva(l.temporada_actual) });
                   return (
                     <tr key={l.id} className="transition-colors hover:bg-surface-container-low">
                       <td className="px-4 py-3">

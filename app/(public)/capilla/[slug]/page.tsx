@@ -9,6 +9,7 @@ import { BackButton } from "@/app/components/back-button";
 import { FavoriteButton } from "@/app/components/favorite-button";
 import { ShareButton } from "@/app/components/share-button";
 import MapWrapper from "@/app/components/map-wrapper";
+import { EstadoTemporada } from "@/app/components/estado-temporada";
 import { ArrowRight, CalendarClock, Clock, Cross as CrossIcon, HandHeart, MapPin, MessageSquare, Navigation, Snowflake, Sun } from "lucide-react";
 import { notFound, permanentRedirect } from "next/navigation";
 
@@ -55,8 +56,9 @@ const DAYS_FULL = [
   "Sábado",
 ];
 
-// Sin meses fijos: cada parroquia define cuándo cambia de temporada; la
-// vigencia sale de lugares.temporada_actual.
+// La temporada vigente sale de la fecha (temporadaPorFecha: invierno del 1/4 al
+// 30/9) salvo que esté forzada en lugares.temporada_actual. Como depende del día,
+// la marca "Vigente ahora" la pone EstadoTemporada en el navegador.
 const TEMPORADA_META: Record<
   string,
   { label: string; icon: "sun" | "snow" | null; style: string; headerStyle: string }
@@ -81,7 +83,7 @@ const TEMPORADA_META: Record<
   },
 };
 
-/** "Todo el año" primero, después la temporada vigente, al final la otra. */
+/** "Todo el año" primero; si la temporada está forzada, esa antes que la otra. */
 function seasonOrder(temporadaActual: string | null): string[] {
   if (temporadaActual === "Verano") return ["Todo el año", "Verano", "Invierno"];
   return ["Todo el año", "Invierno", "Verano"];
@@ -451,19 +453,9 @@ export default async function CapillaPage({
                           {meta.icon === "sun" && <Sun className="h-4 w-4 shrink-0" />}
                           <div className="flex flex-wrap items-baseline gap-x-2">
                             <span className="text-sm font-bold">{meta.label}</span>
-                            {temporada !== "Todo el año" &&
-                              lugar.temporada_actual === temporada && (
-                                <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-on-primary">
-                                  Vigente ahora
-                                </span>
-                              )}
-                            {temporada !== "Todo el año" &&
-                              lugar.temporada_actual != null &&
-                              lugar.temporada_actual !== temporada && (
-                                <span className="text-xs font-normal opacity-75">
-                                  Vigente cuando la parroquia anuncie el cambio
-                                </span>
-                              )}
+                            {(temporada === "Invierno" || temporada === "Verano") && (
+                              <EstadoTemporada temporada={temporada} forzada={lugar.temporada_actual} />
+                            )}
                           </div>
                         </div>
 

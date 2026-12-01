@@ -8,8 +8,30 @@ export type HorarioBase = {
   reemplaza_dia?: boolean | null;
 };
 
+export type Temporada = "Invierno" | "Verano";
+
+/**
+ * Temporada según la fecha: invierno del 1/4 al 30/9, verano del 1/10 al 31/3.
+ * Es el corte que más usan las parroquias de Mendoza ("Del 1 de Abril al 30 de
+ * Septiembre"). Una parroquia que cambia en otra fecha se fuerza desde el panel
+ * (lugares.temporada_actual).
+ */
+export function temporadaPorFecha(fecha: Date = new Date()): Temporada {
+  const mes = fecha.getMonth(); // 0 = enero
+  return mes >= 3 && mes <= 8 ? "Invierno" : "Verano";
+}
+
+/**
+ * Temporada que rige para un lugar: la forzada en el panel si hay una, si no la
+ * de la fecha. Depende del día: en páginas cacheadas (ISR) calcularla en el
+ * navegador, nunca en el servidor.
+ */
+export function temporadaEfectiva(forzada: string | null | undefined, fecha: Date = new Date()): Temporada {
+  return forzada === "Invierno" || forzada === "Verano" ? forzada : temporadaPorFecha(fecha);
+}
+
 export type FindNextMisaOpts = {
-  /** Temporada vigente de la capilla ('Invierno' / 'Verano'); null si no usa temporadas. */
+  /** Temporada que rige ('Invierno' / 'Verano'), normalmente temporadaEfectiva(); null = no filtrar. */
   temporadaActual?: string | null;
   /** Inyectable para tests. */
   ahora?: Date;
