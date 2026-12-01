@@ -2,7 +2,8 @@
 
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { revalidatePath } from "next/cache";
-import { requirePerfil, assertAdmin, AuthError } from "@/lib/auth-server";
+import { requirePerfil, assertAdmin, AuthError, type Perfil } from "@/lib/auth-server";
+import { mensajeDeError } from "@/lib/acciones";
 
 export async function crearVoluntario(formData: FormData) {
   try {
@@ -19,6 +20,9 @@ export async function crearVoluntario(formData: FormData) {
 
   if (!email || !password || !nombre) {
     return { error: "Nombre, email y contraseña son obligatorios." };
+  }
+  if (password.length < 12) {
+    return { error: "La contraseña temporal debe tener al menos 12 caracteres." };
   }
   if ((rol === "editor" || rol === "admin_departamento") && !departamento) {
     return { error: "El departamento es obligatorio para este rol." };
@@ -60,7 +64,7 @@ export async function crearVoluntario(formData: FormData) {
       }
     }
     return {
-      error: e instanceof Error ? e.message : "Error al crear el voluntario.",
+      error: mensajeDeError(e),
     };
   }
 
@@ -69,8 +73,10 @@ export async function crearVoluntario(formData: FormData) {
 }
 
 export async function actualizarVoluntario(id: string, formData: FormData) {
+  let yo: Perfil;
   try {
-    assertAdmin(await requirePerfil());
+    yo = await requirePerfil();
+    assertAdmin(yo);
   } catch (e) {
     return { error: e instanceof AuthError ? e.message : "No autorizado." };
   }
@@ -90,6 +96,10 @@ export async function actualizarVoluntario(id: string, formData: FormData) {
   }
   if (nuevaPassword.trim() && nuevaPassword.trim().length < 12) {
     return { error: "La contraseña debe tener al menos 12 caracteres." };
+  }
+  // Un super admin no puede dejarse afuera a sí mismo (quitarse el rol o desactivarse).
+  if (id === yo.id && (rol !== "super_admin" || !activo)) {
+    return { error: "No podés quitarte el rol de super admin ni desactivar tu propia cuenta." };
   }
 
   const nuevoEmail = email.trim();
@@ -123,7 +133,7 @@ export async function actualizarVoluntario(id: string, formData: FormData) {
   } catch (e) {
     console.error("ERROR AL ACTUALIZAR VOLUNTARIO:", e);
     return {
-      error: e instanceof Error ? e.message : "Error al actualizar el voluntario.",
+      error: mensajeDeError(e),
     };
   }
 
@@ -133,7 +143,9 @@ export async function actualizarVoluntario(id: string, formData: FormData) {
 
 export async function eliminarVoluntario(id: string) {
   try {
-    assertAdmin(await requirePerfil());
+    const yo = await requirePerfil();
+    assertAdmin(yo);
+    if (id === yo.id) return { error: "No podés eliminar tu propia cuenta." };
   } catch (e) {
     return { error: e instanceof AuthError ? e.message : "No autorizado." };
   }
@@ -145,7 +157,7 @@ export async function eliminarVoluntario(id: string) {
 
   if (perfilError) {
     console.error("ERROR AL ELIMINAR PERFIL:", perfilError);
-    return { error: perfilError.message };
+    return { error: mensajeDeError(perfilError) };
   }
 
   try {

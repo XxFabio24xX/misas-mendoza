@@ -14,7 +14,7 @@ App web para horarios de misas, parroquias, capillas y santuarios católicos de 
 - **TypeScript**, **Tailwind CSS v4** (config CSS-first en `app/globals.css`, sin `tailwind.config.js`).
 - **Base de datos**: Supabase — PostgreSQL 17 + PostGIS (distancia geográfica), Auth (email/password), Storage (fotos de capillas, bucket `imagenes_capillas`).
 - **Mapa**: `react-leaflet` / Leaflet.js — siempre `dynamic import` con `{ ssr: false }` (Leaflet toca `window` en el import top-level y rompe el build en SSR si no).
-- **Testing**: Vitest — tests de lógica pura en `lib/*.test.ts` (`date-dmy`, `fecha-mendoza`, `paginar`, `eventos-tipos`, `ics`, `misas-utils`, `tiempo-liturgico`, `agenda-liturgica`, `markdown`).
+- **Testing**: Vitest — tests de lógica pura en `lib/*.test.ts` (`date-dmy`, `fecha-mendoza`, `paginar`, `capilla-campos`, `eventos-tipos`, `ics`, `misas-utils`, `tiempo-liturgico`, `agenda-liturgica`, `markdown`).
 - **CI**: GitHub Actions, `.github/workflows/ci.yml` — corre lint + tests + build en cada push (job `verify`).
 - **Hosting**: Vercel (plan gratuito).
 - Otras libs: `date-fns` (+ locale `es`), `browser-image-compression`.
@@ -72,6 +72,10 @@ lib/
 ├── markdown.ts                         # Parser Markdown mínimo y seguro para el cuerpo de las notas (sin HTML crudo)
 ├── imagenes.ts                         # imagenPropia(): solo imágenes de nuestro Supabase
 ├── fecha-mendoza.ts                    # mendozaAIso / isoAPartesMendoza: fechas de eventos en hora de Mendoza (el servidor corre en UTC)
+├── acciones.ts                         # ejecutar() / ErrorUsuario: Server Actions que devuelven { error } en español (server-only)
+├── resultado.ts                        # exigirOk(): del lado cliente, relanza el { error } de una acción
+├── capilla-campos.ts                   # Campos de capilla: qué cambió una propuesta y cómo aplicarla al aprobar
+├── solicitudes.ts                      # nombreSolicitud / recursoDe (compartido cliente y servidor)
 ├── paginar.ts                          # traerTodas(): consultas por páginas (PostgREST corta en 1000 filas)
 ├── eventos-tipos.ts, departamentos.ts, date-dmy.ts, ics.ts
 └── *.test.ts
@@ -154,6 +158,10 @@ RLS habilitada en las 8 tablas. La policy de `SELECT` de `lugares` deja leer tam
 | 034 | Borra de `notas_horarios` las notas automáticas de la carga de Catholic Mass Times (la nota es para los voluntarios; copia local en `scripts/catholic-mass-times/datos/`) |
 
 ## Convenciones obligatorias
+
+**Errores en Server Actions** — en producción Next reemplaza el mensaje de cualquier error lanzado desde una Server Action por uno genérico en inglés: con `throw` el voluntario nunca ve qué pasó. Toda acción envuelve su cuerpo en `return ejecutar(async () => { ... })` (`lib/acciones.ts`) y devuelve `{ error }`. Los mensajes para el usuario se lanzan con `throw new ErrorUsuario("…")` (o `AuthError`) y llegan tal cual; cualquier otro error (Postgres, Supabase) se loguea y el usuario ve un texto genérico en español. Del lado cliente, `exigirOk(await accion(...))` (`lib/resultado.ts`) relanza el `error` para que el `try/catch` del form lo muestre. Después de guardar, las acciones redirigen con `?guardado=…` (admin) o `?enviado=…` (propuesta de editor) y la lista muestra `<AvisoAccion>` (`app/admin/components/aviso-accion.tsx`). Todo form del panel usa `useAvisoCambiosSinGuardar` (`hooks/`) para no perder lo escrito.
+
+**Ediciones de capilla de un editor** — la solicitud guarda en `datos_propuestos._cambios` las claves que cambió (`lib/capilla-campos.ts`). Al aprobar se aplican solo esas sobre los datos actuales, así no se pisan cambios posteriores. Al llamar `actualizar_lugar` siempre pasar `p_estado_verificacion`: su valor por defecto es `'sin_verificar'` y, si se omite, aprobar una edición borra la verificación.
 
 **Autorización en Server Actions** — patrón obligatorio en todo `actions.ts`:
 ```ts

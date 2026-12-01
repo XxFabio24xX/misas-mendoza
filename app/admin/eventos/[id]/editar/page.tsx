@@ -12,6 +12,8 @@ import { actualizarEvento } from "@/app/admin/eventos/actions";
 import { Breadcrumb } from "@/app/admin/components/breadcrumb";
 import { CandleLoader } from "@/app/components/candle-loader";
 import { isoAPartesMendoza } from "@/lib/fecha-mendoza";
+import { exigirOk } from "@/lib/resultado";
+import { useAvisoCambiosSinGuardar } from "@/hooks/useAvisoCambiosSinGuardar";
 
 const HORARIOS = Array.from({ length: 96 }, (_, i) => {
   const h = String(Math.floor(i / 4)).padStart(2, "0");
@@ -64,16 +66,7 @@ export default function EditarEventoPage() {
     });
   }, []);
 
-  useEffect(() => {
-    const handler = (e: BeforeUnloadEvent) => {
-      if (hayCambios) {
-        e.preventDefault();
-        e.returnValue = "";
-      }
-    };
-    window.addEventListener("beforeunload", handler);
-    return () => window.removeEventListener("beforeunload", handler);
-  }, [hayCambios]);
+  useAvisoCambiosSinGuardar(hayCambios);
 
   const fetchData = useCallback(async () => {
     if (!id) {
@@ -153,7 +146,7 @@ export default function EditarEventoPage() {
         formData.set("fecha_fin", `${finDate || fechaDate}T${finTime || "23:59"}:00`);
       }
       try {
-        await actualizarEvento(id, formData);
+        exigirOk(await actualizarEvento(id, formData));
         setHayCambios(false);
       } catch (e) {
         unstable_rethrow(e);
@@ -199,7 +192,7 @@ export default function EditarEventoPage() {
         </div>
       )}
 
-      <form action={handleSubmit} className="mt-6 space-y-5">
+      <form action={handleSubmit} onChange={marcarCambio} className="mt-6 space-y-5">
         <div className="grid gap-5 md:grid-cols-2">
           <div className="md:col-span-2">
             <label htmlFor="titulo" className="text-sm font-medium text-on-surface">Título</label>

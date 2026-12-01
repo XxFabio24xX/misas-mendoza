@@ -3,10 +3,16 @@ import { redirect } from "next/navigation";
 import { Plus } from "lucide-react";
 import { createServerSupabaseClient } from "@/lib/supabase-server";
 import { EventosList } from "./eventos-list";
+import { AvisoAccion } from "@/app/admin/components/aviso-accion";
 
 export const dynamic = "force-dynamic";
 
-export default async function EventosPage() {
+export default async function EventosPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ enviado?: string; guardado?: string }>;
+}) {
+  const { enviado, guardado } = await searchParams;
   const supabase = await createServerSupabaseClient();
   const {
     data: { user },
@@ -29,13 +35,25 @@ export default async function EventosPage() {
 
   return (
     <div>
+      {enviado && (
+        <AvisoAccion tipo="enviado">
+          {enviado === "alta_evento"
+            ? "Tu propuesta de actividad quedó pendiente: se publica cuando la aprueba un administrador."
+            : "Tus cambios a la actividad quedaron pendientes de aprobación."}
+        </AvisoAccion>
+      )}
+      {guardado && (
+        <AvisoAccion tipo="guardado">
+          {guardado === "alta" ? "Actividad creada." : "Cambios guardados."}
+        </AvisoAccion>
+      )}
       <div className="flex flex-col items-start gap-4 md:flex-row md:items-center md:justify-between">
         <div>
           <h1 className="text-xl font-semibold text-on-surface md:text-2xl">
-            Gestión de Eventos
+            Agenda
           </h1>
           <p className="mt-0.5 text-sm text-on-surface-variant">
-            Administrá los eventos y avisos de la comunidad.
+            Actividades de las parroquias que se muestran en Noticias.
           </p>
         </div>
         <Link
@@ -47,7 +65,7 @@ export default async function EventosPage() {
         </Link>
       </div>
 
-      <EventosList initialEventos={data ?? []} />
+      <EventosList initialEventos={data ?? []} esEditor={perfil?.rol === "editor"} />
     </div>
   );
 }

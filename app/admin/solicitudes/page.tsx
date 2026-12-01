@@ -20,16 +20,19 @@ export default async function SolicitudesPage() {
   if (perfil?.rol !== "super_admin" && perfil?.rol !== "admin_departamento") redirect("/admin");
 
   // RLS: super_admin lee todas, admin_departamento solo las de su depto.
-  // perfiles!solicitado_por: hay dos FKs de solicitudes hacia perfiles
-  // (solicitado_por y revisado_por) — sin desambiguar, PostgREST no puede
-  // resolver el embed ("more than one relationship was found") y la query
-  // falla entera.
-  const { data, error } = await supabase
-    .from("solicitudes")
-    .select(
-      "id, tipo, motivo, campo_editado, estado, created_at, datos_propuestos, lugares(nombre, departamento), perfiles!solicitado_por(nombre_completo, email)",
-    )
-    .order("created_at", { ascending: false });
+  // perfiles!solicitado_por / !revisado_por: hay dos FKs de solicitudes hacia
+  // perfiles — sin desambiguar, PostgREST no puede resolver el embed ("more
+  // than one relationship was found") y la query falla entera.
+  // lugares(*): los datos actuales, para mostrar antes → después en las ediciones.
+  const columnas =
+    "id, tipo, motivo, motivo_rechazo, campo_editado, estado, created_at, datos_propuestos, lugares(*), perfiles!solicitado_por(nombre_completo, email), revisor:perfiles!revisado_por(nombre_completo)";
+  const [pendRes, resRes] = await Promise.all([
+    supabase.from("solicitudes").select(columnas).eq("estado", "pendiente").order("created_at", { ascending: true }),
+    // El historial puede crecer sin límite: alcanza con las últimas.
+    supabase.from("solicitudes").select(columnas).neq("estado", "pendiente").order("created_at", { ascending: false }).limit(50),
+  ]);
+  const error = pendRes.error ?? resRes.error;
+  const data = [...(pendRes.data ?? []), ...(resRes.data ?? [])];
 
   if (error) {
     console.error("ERROR AL CARGAR SOLICITUDES:", error);
@@ -41,7 +44,7 @@ export default async function SolicitudesPage() {
         Solicitudes
       </h1>
       <p className="mt-0.5 text-sm text-on-surface-variant">
-        Pedidos de alta, baja y edición enviados por los editores.
+        Cambios que propusieron los editores. Revisá el detalle y aprobalos o rechazalos; las más antiguas van primero.
       </p>
 
       {error ? (

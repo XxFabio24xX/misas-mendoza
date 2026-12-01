@@ -21,7 +21,7 @@ export type NotaPanel = {
   updated_at: string;
 };
 
-export function NoticiasList({ notas }: { notas: NotaPanel[] }) {
+export function NoticiasList({ notas, esEditor = false }: { notas: NotaPanel[]; esEditor?: boolean }) {
   const router = useRouter();
   const [busqueda, setBusqueda] = useState("");
   const [aBorrar, setABorrar] = useState<NotaPanel | null>(null);
@@ -116,9 +116,15 @@ export function NoticiasList({ notas }: { notas: NotaPanel[] }) {
 
       <ConfirmDialog
         open={aBorrar !== null}
-        title="Eliminar nota"
-        message={`Se va a eliminar "${aBorrar?.titulo ?? ""}". Esta acción no se puede deshacer.`}
-        confirmLabel="Eliminar"
+        title={esEditor ? "Pedir que se quite la nota" : "Eliminar nota"}
+        message={
+          esEditor
+            ? `"${aBorrar?.titulo ?? ""}" se quita cuando un administrador apruebe tu pedido.`
+            : `Se va a eliminar "${aBorrar?.titulo ?? ""}". Esta acción no se puede deshacer.`
+        }
+        confirmLabel={esEditor ? "Enviar pedido" : "Eliminar"}
+        variant={esEditor ? "primario" : "peligro"}
+        loadingLabel={esEditor ? "Enviando..." : "Eliminando..."}
         loading={borrando}
         onConfirm={borrar}
         onCancel={() => setABorrar(null)}

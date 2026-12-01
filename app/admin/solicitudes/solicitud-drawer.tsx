@@ -1,14 +1,15 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
-import { X } from "lucide-react";
+import { ArrowRight, Check, X } from "lucide-react";
+import { ETIQUETAS_CAMPOS_CAPILLA, camposCambiados } from "@/lib/capilla-campos";
 import { DIAS_SEMANA } from "@/lib/misas-utils";
 import { tipoEventoColor, tipoEventoLabel } from "@/lib/eventos-tipos";
 import { SECCION_ETIQUETA, esSeccion } from "@/lib/noticias";
 import { Markdown } from "@/app/components/markdown";
-import { TIPO_BADGE, nombreSolicitud, type Solicitud } from "./solicitudes-list";
+import { TIPO_BADGE, nombreSolicitud, recursoDe, type Solicitud } from "./solicitudes-list";
 
 const texto = (v: unknown): string | null =>
   typeof v === "string" && v.trim() !== "" ? v : null;
@@ -180,6 +181,49 @@ function DetalleCapilla({ datos }: { datos: Record<string, unknown> }) {
   );
 }
 
+// --- Caso 1b: edición de capilla con los datos actuales → solo lo que cambia ---
+function valorLegible(campo: string, datos: Record<string, unknown>): ReactNode {
+  if (campo === "ubicacion") {
+    const lat = Number(datos.lat), lng = Number(datos.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return "—";
+    return (
+      <a href={`https://www.google.com/maps/search/?api=1&query=${lat},${lng}`} target="_blank" rel="noopener noreferrer"
+        className="text-primary hover:underline">
+        {lat.toFixed(5)}, {lng.toFixed(5)}
+      </a>
+    );
+  }
+  const v = datos[campo];
+  if (typeof v === "boolean") return v ? "Sí" : "No";
+  if (campo === "imagen_url" && texto(v)) {
+    return <a href={v as string} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Ver imagen</a>;
+  }
+  return texto(v) ? <span className="whitespace-pre-line break-words">{v as string}</span> : <span className="text-on-surface-variant">(vacío)</span>;
+}
+
+function DiffCapilla({ actual, datos }: { actual: Record<string, unknown>; datos: Record<string, unknown> }) {
+  const campos = Array.isArray(datos._cambios) ? (datos._cambios as string[]) : camposCambiados(actual, datos);
+  if (campos.length === 0) {
+    return <p className="text-sm text-on-surface-variant">La propuesta coincide con los datos actuales: no cambia nada.</p>;
+  }
+  return (
+    <dl className="space-y-3">
+      {campos.map((campo) => (
+        <div key={campo} className="rounded-lg border border-outline-variant/30 bg-surface-container-low/50 p-3">
+          <dt className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+            {ETIQUETAS_CAMPOS_CAPILLA[campo] ?? campo}
+          </dt>
+          <dd className="mt-1.5 grid gap-1.5 text-sm sm:grid-cols-[1fr_auto_1fr] sm:items-start">
+            <span className="text-on-surface-variant line-through decoration-on-surface-variant/40">{valorLegible(campo, actual)}</span>
+            <ArrowRight className="hidden h-4 w-4 text-on-surface-variant sm:block" aria-label="pasa a" />
+            <span className="font-medium text-on-surface">{valorLegible(campo, datos)}</span>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 // --- Caso 2: horario suelto (campo_editado === "horarios") ---
 const ACCION_LABELS: Record<string, string> = {
   agregar: "Agregar horario",
@@ -333,13 +377,33 @@ function DetalleArticulo({ datos, baja }: { datos: Record<string, unknown>; baja
   );
 }
 
+export type AccionesDrawer = {
+  aprobar: string;
+  peligro: boolean;
+  ocupado: boolean;
+  onAprobar: () => void;
+  onRechazar: () => void;
+};
+
 export function SolicitudDrawer({
   solicitud,
   onClose,
+  acciones,
 }: {
   solicitud: Solicitud;
   onClose: () => void;
+  /** Solo para las pendientes: aprobar o rechazar sin cerrar el detalle. */
+  acciones?: AccionesDrawer;
 }) {
+  useEffect(() => {
+    const alTeclear = (e: KeyboardEvent) => {
+      // Si hay un diálogo de confirmación abierto encima, Escape es suyo.
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) onClose();
+    };
+    window.addEventListener("keydown", alTeclear);
+    return () => window.removeEventListener("keydown", alTeclear);
+  }, [onClose]);
+
   const datos =
     solicitud.datos_propuestos && typeof solicitud.datos_propuestos === "object"
       ? (solicitud.datos_propuestos as Record<string, unknown>)
@@ -348,7 +412,13 @@ export function SolicitudDrawer({
   return (
     <div className="fixed inset-0 z-1200">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
-      <aside className="fixed right-0 top-0 h-full w-full max-w-lg overflow-y-auto bg-surface-container p-6 shadow-xl">
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="solicitud-drawer-titulo"
+        className="fixed right-0 top-0 flex h-full w-full max-w-lg flex-col bg-surface-container shadow-xl"
+      >
+        <div className="flex-1 overflow-y-auto p-6">
         <button
           onClick={onClose}
           aria-label="Cerrar"
@@ -368,17 +438,26 @@ export function SolicitudDrawer({
           )}
         </div>
 
-        <h2 className="mt-3 text-lg font-semibold text-on-surface">{nombreSolicitud(solicitud)}</h2>
+        <h2 id="solicitud-drawer-titulo" className="mt-3 text-lg font-semibold text-on-surface">{nombreSolicitud(solicitud)}</h2>
         <p className="mt-1 whitespace-pre-line text-sm text-on-surface-variant">{solicitud.motivo}</p>
         <p className="mt-2 text-xs text-on-surface-variant/70">
           Solicitada por {solicitud.perfiles?.nombre_completo ?? "—"}
           {solicitud.perfiles?.email ? ` (${solicitud.perfiles.email})` : ""} ·{" "}
           {format(new Date(solicitud.created_at), "d MMM yyyy, HH:mm", { locale: es })}
         </p>
+        {solicitud.estado !== "pendiente" && (
+          <p className="mt-1 text-xs text-on-surface-variant">
+            {solicitud.estado === "rechazada" ? "Rechazada" : "Aprobada"}
+            {solicitud.revisor?.nombre_completo ? ` por ${solicitud.revisor.nombre_completo}` : ""}
+            {solicitud.motivo_rechazo ? `: ${solicitud.motivo_rechazo}` : ""}
+          </p>
+        )}
 
         <div className="mt-6 border-t border-outline-variant/30 pt-4">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-            Cambios propuestos
+            {solicitud.tipo === "edicion" && recursoDe(solicitud) === "capilla" && solicitud.lugares
+              ? "Qué cambia"
+              : "Cambios propuestos"}
           </h3>
           <div className="mt-3">
             {!datos ? (
@@ -391,11 +470,37 @@ export function SolicitudDrawer({
               <DetalleEvento datos={datos} />
             ) : solicitud.campo_editado === "articulo" ? (
               <DetalleArticulo datos={datos} baja={solicitud.tipo === "baja"} />
+            ) : solicitud.tipo === "edicion" && solicitud.lugares ? (
+              <DiffCapilla actual={solicitud.lugares} datos={datos} />
             ) : (
               <DetalleCapilla datos={datos} />
             )}
           </div>
         </div>
+        </div>
+
+        {acciones && (
+          <div className="flex gap-2 border-t border-outline-variant/30 bg-surface-container p-4">
+            <button
+              type="button"
+              onClick={acciones.onRechazar}
+              disabled={acciones.ocupado}
+              className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-outline-variant px-4 py-2.5 text-sm font-medium text-on-surface-variant transition-colors hover:bg-surface-container-high disabled:opacity-50"
+            >
+              <X className="h-4 w-4" /> Rechazar
+            </button>
+            <button
+              type="button"
+              onClick={acciones.onAprobar}
+              disabled={acciones.ocupado}
+              className={`flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-4 py-2.5 text-sm font-medium transition-colors disabled:opacity-50 ${
+                acciones.peligro ? "bg-error text-on-error hover:bg-error/90" : "bg-primary text-on-primary hover:bg-primary/90"
+              }`}
+            >
+              <Check className="h-4 w-4" /> {acciones.aprobar}
+            </button>
+          </div>
+        )}
       </aside>
     </div>
   );

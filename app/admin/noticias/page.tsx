@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { perfilDelPanel } from "./perfil";
+import { AvisoAccion } from "@/app/admin/components/aviso-accion";
 import { NoticiasList, type NotaPanel } from "./noticias-list";
 
 export const dynamic = "force-dynamic";
@@ -44,12 +45,12 @@ export default async function NoticiasAdminPage({
       </div>
 
       {enviado && (
-        <p role="status" className="mt-6 rounded-xl bg-secondary-container px-5 py-4 text-sm text-on-secondary-container">
-          Listo: tu propuesta quedó pendiente de aprobación. Podés seguirla en «Mis solicitudes».
-        </p>
+        <div className="mt-6">
+          <AvisoAccion tipo="enviado" />
+        </div>
       )}
 
-      <NoticiasList notas={(data ?? []) as NotaPanel[]} />
+      <NoticiasList notas={(data ?? []) as NotaPanel[]} esEditor={perfil.rol === "editor"} />
     </div>
   );
 }

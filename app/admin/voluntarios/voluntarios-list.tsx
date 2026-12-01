@@ -48,11 +48,14 @@ export function VoluntariosList({
   const [search, setSearch] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const aEliminar = initialPerfiles.find((p) => p.id === deleteTarget);
 
   const handleDelete = async (id: string) => {
     setDeleting(true);
+    setDeleteError(null);
     const result = await eliminarVoluntario(id);
-    if (result.error) console.error(result.error);
+    if (result.error) setDeleteError(result.error);
     setDeleteTarget(null);
     setDeleting(false);
     router.refresh();
@@ -93,10 +96,16 @@ export function VoluntariosList({
         </p>
       )}
 
+      {deleteError && (
+        <div role="alert" className="mt-4 rounded-lg bg-error-container px-4 py-3 text-sm text-on-error-container">
+          {deleteError}
+        </div>
+      )}
+
       <ConfirmDialog
         open={deleteTarget !== null}
         title="Eliminar voluntario"
-        message="¿Estás seguro? El usuario perderá el acceso al panel."
+        message={`${aEliminar?.nombre_completo ?? "Esta persona"} va a perder el acceso al panel. Si solo querés pausar su acceso, editala y desmarcá "Activo".`}
         loading={deleting}
         onConfirm={() => deleteTarget && handleDelete(deleteTarget)}
         onCancel={() => setDeleteTarget(null)}

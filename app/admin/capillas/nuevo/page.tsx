@@ -12,6 +12,8 @@ import { supabase } from "@/lib/supabase";
 import { DEPARTAMENTOS } from "@/lib/departamentos";
 import imageCompression from "browser-image-compression";
 import { Breadcrumb } from "@/app/admin/components/breadcrumb";
+import { exigirOk } from "@/lib/resultado";
+import { useAvisoCambiosSinGuardar } from "@/hooks/useAvisoCambiosSinGuardar";
 
 const LocationPicker = dynamic(
   () => import("@/app/components/location-picker"),
@@ -23,6 +25,10 @@ const TIPOS_LUGAR = ["parroquia", "capilla", "santuario"];
 export default function NuevaCapillaPage() {
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [sucio, setSucio] = useState(false);
+  // El pin arranca en el centro de Mendoza: hay que moverlo a propósito.
+  const [pinUbicado, setPinUbicado] = useState(false);
+  useAvisoCambiosSinGuardar(sucio);
   const [lat, setLat] = useState<number>(-32.8908);
   const [lng, setLng] = useState<number>(-68.8272);
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -54,7 +60,7 @@ export default function NuevaCapillaPage() {
     if (!nombre) return "El nombre es obligatorio.";
     if (!direccion) return "La dirección es obligatoria.";
     if (!departamento) return "Seleccioná un departamento.";
-    if (!lat || !lng) return "Marcá la ubicación en el mapa.";
+    if (!pinUbicado || !lat || !lng) return "Marcá en el mapa dónde está la capilla: tocá el lugar o arrastrá el pin.";
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return "El email no tiene un formato válido.";
     }
@@ -68,7 +74,10 @@ export default function NuevaCapillaPage() {
     const errorValidacion = validar(formData);
     if (errorValidacion) {
       setError(errorValidacion);
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      // El error se muestra junto a los botones: llevar la vista ahí, no arriba.
+      requestAnimationFrame(() =>
+        document.getElementById("form-error")?.scrollIntoView({ behavior: "smooth", block: "center" }),
+      );
       return;
     }
     startTransition(async () => {
@@ -100,7 +109,7 @@ export default function NuevaCapillaPage() {
       }
 
       try {
-        await crearCapilla(formData);
+        exigirOk(await crearCapilla(formData));
       } catch (e) {
         unstable_rethrow(e);
         setError(e instanceof Error ? e.message : "Error inesperado.");
@@ -126,7 +135,7 @@ export default function NuevaCapillaPage() {
         </div>
       )}
 
-      <form action={handleSubmit} className="mt-6 space-y-8">
+      <form action={handleSubmit} onChange={() => setSucio(true)} className="mt-6 space-y-8">
         <section className="rounded-xl bg-surface-container p-5 shadow-[0_4px_16px_rgba(118,146,131,0.06)]">
           <h2 className="mb-4 text-base font-semibold text-on-surface">Información básica</h2>
           <div className="grid gap-5 md:grid-cols-2">
@@ -258,7 +267,7 @@ export default function NuevaCapillaPage() {
               </label>
               <ImageUploader
                 value={imagePreview}
-                onChange={(file, preview) => { setImageFile(file); setImagePreview(preview); }}
+                onChange={(file, preview) => { setImageFile(file); setImagePreview(preview); setSucio(true); }}
                 aspect={768 / 288}
               />
             </div>
@@ -289,8 +298,10 @@ export default function NuevaCapillaPage() {
           <h2 className="mb-4 text-base font-semibold text-on-surface">Ubicación</h2>
           <div className="grid gap-5 md:grid-cols-2">
             <div className="flex flex-col gap-4 md:col-span-2">
-              <p className="text-sm text-on-surface-variant">Hacé clic en el mapa para marcar la ubicación exacta.</p>
-              <LocationPicker lat={lat} lng={lng} onChange={(newLat, newLng) => { setLat(newLat); setLng(newLng); }} />
+              <p className={`text-sm ${pinUbicado ? "text-on-surface-variant" : "font-medium text-on-surface"}`}>
+                {pinUbicado ? "Ubicación marcada. Podés ajustarla arrastrando el pin." : "Tocá el mapa donde está la capilla (obligatorio)."}
+              </p>
+              <LocationPicker lat={lat} lng={lng} onChange={(newLat, newLng) => { setLat(newLat); setLng(newLng); setPinUbicado(true); setSucio(true); }} />
             </div>
             <div>
               <label htmlFor="lat_input" className="text-sm font-medium text-on-surface">Latitud</label>
@@ -314,7 +325,7 @@ export default function NuevaCapillaPage() {
         </section>
 
         {error && (
-          <div role="status" aria-live="polite" className="rounded-lg bg-error-container px-4 py-3 text-sm text-on-error-container">{error}</div>
+          <div id="form-error" role="alert" className="rounded-lg bg-error-container px-4 py-3 text-sm text-on-error-container">{error}</div>
         )}
 
         <div className="flex items-center gap-3 pt-2 pb-6">

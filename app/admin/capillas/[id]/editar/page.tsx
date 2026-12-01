@@ -8,12 +8,15 @@ import dynamic from "next/dynamic";
 import { supabase } from "@/lib/supabase";
 import { DEPARTAMENTOS } from "@/lib/departamentos";
 import imageCompression from "browser-image-compression";
-import { actualizarCapilla, eliminarCapilla } from "../../actions";
+import { actualizarCapilla, eliminarCapilla, solicitarBajaCapilla } from "../../actions";
+import SolicitudBajaDialog from "@/app/components/solicitud-baja-dialog";
 import { agruparPorDias } from "@/lib/misas-utils";
 import { ImageUploader } from "@/app/components/image-uploader";
 import { Breadcrumb } from "@/app/admin/components/breadcrumb";
 import { CandleLoader } from "@/app/components/candle-loader";
 import ConfirmDialog from "@/app/components/confirm-dialog";
+import { exigirOk } from "@/lib/resultado";
+import { useAvisoCambiosSinGuardar } from "@/hooks/useAvisoCambiosSinGuardar";
 
 const LocationPicker = dynamic(
   () => import("@/app/components/location-picker"),
@@ -133,22 +136,14 @@ export default function EditarCapillaPage() {
   const [rol, setRol] = useState<string>("editor");
   const [hayCambios, setHayCambios] = useState(false);
   const [confirmarEliminar, setConfirmarEliminar] = useState(false);
+  const [pedirBaja, setPedirBaja] = useState(false);
   const [estadoVerif, setEstadoVerif] = useState<string>("sin_verificar");
 
   const marcarCambio = () => {
     if (!hayCambios) setHayCambios(true);
   };
 
-  useEffect(() => {
-    const handler = (e: BeforeUnloadEvent) => {
-      if (hayCambios) {
-        e.preventDefault();
-        e.returnValue = "";
-      }
-    };
-    window.addEventListener("beforeunload", handler);
-    return () => window.removeEventListener("beforeunload", handler);
-  }, [hayCambios]);
+  useAvisoCambiosSinGuardar(hayCambios);
 
   useEffect(() => {
     (async () => {
@@ -227,7 +222,10 @@ export default function EditarCapillaPage() {
     const errorValidacion = validar(formData);
     if (errorValidacion) {
       setError(errorValidacion);
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      // El error se muestra junto a los botones: llevar la vista ahí, no arriba.
+      requestAnimationFrame(() =>
+        document.getElementById("form-error")?.scrollIntoView({ behavior: "smooth", block: "center" }),
+      );
       return;
     }
     startTransition(async () => {
@@ -261,7 +259,7 @@ export default function EditarCapillaPage() {
       }
 
       try {
-        await actualizarCapilla(id, formData);
+        exigirOk(await actualizarCapilla(id, formData));
         setHayCambios(false);
       } catch (e) {
         unstable_rethrow(e);
@@ -270,11 +268,24 @@ export default function EditarCapillaPage() {
     });
   }
 
+  async function handleSolicitarBaja(motivo: string) {
+    setIsDeleting(true);
+    setError(null);
+    try {
+      exigirOk(await solicitarBajaCapilla(id, motivo));
+      router.push("/admin/capillas?enviado=baja");
+    } catch (e) {
+      setIsDeleting(false);
+      setPedirBaja(false);
+      setError(e instanceof Error ? e.message : "No se pudo enviar el pedido.");
+    }
+  }
+
   async function handleDelete() {
     setIsDeleting(true);
     setError(null);
     try {
-      await eliminarCapilla(id);
+      exigirOk(await eliminarCapilla(id));
       router.push("/admin/capillas");
     } catch (e) {
       setIsDeleting(false);
@@ -318,7 +329,7 @@ export default function EditarCapillaPage() {
         </div>
       )}
 
-      <form action={handleSubmit} className="mt-6 space-y-6">
+      <form action={handleSubmit} onChange={marcarCambio} className="mt-6 space-y-6">
         <input type="hidden" name="estado_verificacion" value={estadoVerif} />
 
         <section className="rounded-xl bg-surface-container p-5 shadow-[0_4px_16px_rgba(118,146,131,0.06)]">
@@ -372,7 +383,7 @@ export default function EditarCapillaPage() {
                   onChange={marcarCambio}
                   className="h-4 w-4 rounded border-outline-variant text-primary focus:ring-primary"
                 />
-                <span className="text-sm font-medium text-on-surface">Activo</span>
+                <span className="text-sm font-medium text-on-surface">Visible en el sitio</span>
               </label>
             </div>
           </div>
@@ -507,7 +518,7 @@ export default function EditarCapillaPage() {
           <div className="grid gap-5 md:grid-cols-2">
             <div className="flex flex-col gap-4 md:col-span-2">
               <p className="text-sm text-on-surface-variant">Hacé clic en el mapa para ajustar la ubicación.</p>
-              <LocationPicker lat={lat} lng={lng} onChange={(newLat, newLng) => { setLat(newLat); setLng(newLng); marcarCambio(); }} />
+              <LocationPicker lat={lat} lng={lng} centrarEnPunto zoom={15} onChange={(newLat, newLng) => { setLat(newLat); setLng(newLng); marcarCambio(); }} />
             </div>
             <div>
               <label htmlFor="lat_input" className="text-sm font-medium text-on-surface">Latitud</label>
@@ -583,7 +594,7 @@ export default function EditarCapillaPage() {
         )}
 
         {error && (
-          <div role="status" aria-live="polite" className="rounded-lg bg-error-container px-4 py-3 text-sm text-on-error-container">{error}</div>
+          <div id="form-error" role="alert" className="rounded-lg bg-error-container px-4 py-3 text-sm text-on-error-container">{error}</div>
         )}
 
         <div className="flex items-center gap-3 pt-2 pb-6">
@@ -601,19 +612,19 @@ export default function EditarCapillaPage() {
             {isPending ? (
               <><Loader2 className="h-4 w-4 animate-spin" /> Guardando...</>
             ) : (
-              "Guardar Cambios"
+              esEditor ? "Enviar para aprobación" : "Guardar cambios"
             )}
           </button>
           <button
             type="button"
-            onClick={() => setConfirmarEliminar(true)}
+            onClick={() => (esEditor ? setPedirBaja(true) : setConfirmarEliminar(true))}
             disabled={isDeleting}
             className="flex items-center justify-center gap-2 rounded-lg border border-error px-4 py-2.5 text-sm font-medium text-error transition-colors hover:bg-error-container disabled:opacity-50"
           >
             {isDeleting ? (
               <><Loader2 className="h-4 w-4 animate-spin" /> Eliminando...</>
             ) : (
-              <><Trash2 className="h-4 w-4" /> Eliminar</>
+              <><Trash2 className="h-4 w-4" /> {esEditor ? "Solicitar baja" : "Eliminar"}</>
             )}
           </button>
         </div>
@@ -622,10 +633,17 @@ export default function EditarCapillaPage() {
       <ConfirmDialog
         open={confirmarEliminar}
         title="Eliminar capilla"
-        message="¿Estás seguro? Esta acción no se puede deshacer."
+        message={`"${lugar?.nombre ?? ""}" se va a borrar junto con todos sus horarios, y no se puede deshacer. Si solo querés sacarla del sitio por un tiempo, desmarcá "Visible en el sitio" y guardá.`}
         loading={isDeleting}
         onConfirm={handleDelete}
         onCancel={() => setConfirmarEliminar(false)}
+      />
+
+      <SolicitudBajaDialog
+        open={pedirBaja}
+        loading={isDeleting}
+        onConfirm={handleSolicitarBaja}
+        onCancel={() => setPedirBaja(false)}
       />
     </div>
   );

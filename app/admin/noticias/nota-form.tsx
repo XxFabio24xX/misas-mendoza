@@ -10,6 +10,7 @@ import { DEPARTAMENTOS } from "@/lib/departamentos";
 import { SECCIONES, SECCION_ETIQUETA, type Articulo } from "@/lib/noticias";
 import { ImageUploader } from "@/app/components/image-uploader";
 import { Markdown } from "@/app/components/markdown";
+import { useAvisoCambiosSinGuardar } from "@/hooks/useAvisoCambiosSinGuardar";
 
 type Rol = "super_admin" | "admin_departamento" | "editor";
 type Resultado = { error?: string; enviado?: boolean };
@@ -33,6 +34,8 @@ export function NotaForm({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [sucio, setSucio] = useState(false);
+  useAvisoCambiosSinGuardar(sucio);
   const [cuerpo, setCuerpo] = useState(nota?.cuerpo ?? "");
   const [vista, setVista] = useState<"escribir" | "vista">("escribir");
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -72,7 +75,7 @@ export function NotaForm({
   }
 
   return (
-    <form action={handleSubmit} className="mt-6 space-y-5">
+    <form action={handleSubmit} onChange={() => setSucio(true)} className="mt-6 space-y-5">
       {esEditor && (
         <div className="rounded-xl bg-secondary-container px-5 py-4 text-sm text-on-secondary-container">
           <strong>Modo editor:</strong> la nota se publica cuando la apruebe el administrador de tu departamento.
@@ -152,7 +155,7 @@ export function NotaForm({
         </span>
         <div className="mt-1.5">
           <ImageUploader value={imagePreview} aspect={16 / 9}
-            onChange={(file, preview) => { setImageFile(file); setImagePreview(preview); }} />
+            onChange={(file, preview) => { setImageFile(file); setImagePreview(preview); setSucio(true); }} />
         </div>
       </div>
 
