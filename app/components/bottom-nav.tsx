@@ -2,20 +2,23 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { Home, Info, Map as MapIcon, Newspaper, User } from "lucide-react";
+import { Church, Home, Info, Map as MapIcon, Newspaper } from "lucide-react";
 import { hrefConFiltrosCompartidos } from "@/lib/nav-filtros";
 
 const links = [
   { href: "/", label: "Inicio", Icon: Home },
   { href: "/noticias", label: "Noticias", Icon: Newspaper },
   { href: "/mapa", label: "Mapa", Icon: MapIcon },
+  // El público no tiene cuenta: el lugar de "Perfil" (/login) es para el
+  // directorio. El acceso de voluntarios queda en el pie de página.
+  { href: "/capillas", label: "Capillas", Icon: Church },
   { href: "/acerca", label: "Acerca", Icon: Info },
-  { href: "/login", label: "Perfil", Icon: User },
 ];
 
 // Las actividades de la Agenda (/eventos/[slug]) son parte de Noticias.
 function estaEnSeccion(pathname: string, href: string): boolean {
   if (href === "/noticias" && pathname.startsWith("/eventos")) return true;
+  if (href === "/capillas" && pathname.startsWith("/capilla/")) return true;
   return pathname.startsWith(href);
 }
 

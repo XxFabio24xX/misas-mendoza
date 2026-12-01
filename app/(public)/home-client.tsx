@@ -26,6 +26,7 @@ import {
   grupoParamDesdeDias,
   lugarPasaFiltro,
   normalizeText,
+  proximaMisa,
   temporadaEfectiva,
   temporadaVigente,
   type FranjaHoraria,
@@ -34,6 +35,7 @@ import { useFavorites } from "@/hooks/useFavorites";
 import { FilterChip } from "@/app/components/filter-chip";
 import { FiltrosDiaHorario } from "@/app/components/filtros-dia-horario";
 import { CandleLoader } from "@/app/components/candle-loader";
+import { AvisoVerificacion } from "@/app/components/aviso-verificacion";
 
 type Lugar = {
   id: string;
@@ -86,6 +88,9 @@ function HomeContent() {
   const [isLocating, setIsLocating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [noLocation, setNoLocation] = useState(false);
+  // Por qué no hay ubicación: "denegada" (bloqueada en el navegador) o cualquier otro fallo.
+  const [motivoSinUbicacion, setMotivoSinUbicacion] = useState<"denegada" | "otro" | null>(null);
+  const [pidiendoUbicacion, setPidiendoUbicacion] = useState(false);
   const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState<string | null>(null);
   // Día y horario arrancan con lo que traiga la URL (?dia=...&horario=...),
@@ -181,10 +186,34 @@ function HomeContent() {
     navigator.geolocation.getCurrentPosition(
       (position) =>
         setCoords({ lat: position.coords.latitude, lng: position.coords.longitude }),
-      () => setNoLocation(true),
+      (e) => {
+        setNoLocation(true);
+        setMotivoSinUbicacion(e.code === e.PERMISSION_DENIED ? "denegada" : "otro");
+      },
       { timeout: 3000, enableHighAccuracy: false },
     );
   }, [fetchFallback]);
+
+  // Segundo intento a pedido del usuario, con más tiempo (el primero corta a los 3 s).
+  const pedirUbicacion = () => {
+    if (!("geolocation" in navigator)) {
+      setMotivoSinUbicacion("otro");
+      return;
+    }
+    setPidiendoUbicacion(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setPidiendoUbicacion(false);
+        setMotivoSinUbicacion(null);
+        setCoords({ lat: position.coords.latitude, lng: position.coords.longitude });
+      },
+      (e) => {
+        setPidiendoUbicacion(false);
+        setMotivoSinUbicacion(e.code === e.PERMISSION_DENIED ? "denegada" : "otro");
+      },
+      { timeout: 10000, enableHighAccuracy: false, maximumAge: 300000 },
+    );
+  };
 
   // When coords arrive: silently upgrade to location-sorted results
   useEffect(() => {
@@ -268,13 +297,29 @@ function HomeContent() {
         }),
       );
     }
-    // Favoritas fijadas primero, preservando el orden (por cercanía) del resto.
+    // Con ubicación la lista ya viene por cercanía. Sin ubicación venía por
+    // nombre y la primera página mezclaba lugares sin horarios: se ordena por
+    // la misa que empieza antes, y los que no tienen misas van al final.
+    const minutosHasta = new Map<string, number>();
+    if (!coords) {
+      const ahora = new Date();
+      for (const p of result) {
+        const prox = proximaMisa(horariosMap.get(p.id) ?? [], {
+          temporadaActual: temporadaEfectiva(p.temporada_actual),
+          ahora,
+        });
+        minutosHasta.set(p.id, prox?.minutos ?? Number.POSITIVE_INFINITY);
+      }
+    }
+    // Favoritas fijadas primero; después el orden de arriba.
     return [...result].sort((a, b) => {
       const aFav = isFavorite(a.id);
       const bFav = isFavorite(b.id);
-      return aFav === bFav ? 0 : aFav ? -1 : 1;
+      if (aFav !== bFav) return aFav ? -1 : 1;
+      if (coords) return 0;
+      return (minutosHasta.get(a.id) ?? 0) - (minutosHasta.get(b.id) ?? 0) || a.nombre.localeCompare(b.nombre, "es");
     });
-  }, [lugares, activeFilter, search, isFavorite, selectedDias, horarioFilter, horariosMap]);
+  }, [lugares, activeFilter, search, isFavorite, selectedDias, horarioFilter, horariosMap, coords]);
 
   const totalPaginas = Math.ceil(filtered.length / LUGARES_POR_PAGINA);
 
@@ -301,29 +346,8 @@ function HomeContent() {
 
   return (
     <div className="mx-auto max-w-280 space-y-8 px-4 pt-8 md:px-6">
-      {/* Banner informativo: verificación de datos en curso */}
-      <div className="overflow-hidden rounded-full border border-outline-variant/30 bg-secondary-container px-4 py-2.5">
-        <div className="flex items-center gap-3">
-          <span className="shrink-0 text-base" aria-hidden="true">
-            ℹ️
-          </span>
-          <div className="flex-1 overflow-hidden">
-            <div className="flex animate-marquee whitespace-nowrap">
-              <span className="pr-16 text-sm text-on-surface-variant">
-                Los horarios pueden no estar actualizados — estamos verificando los datos con
-                cada parroquia. Si encontrás un error, usá el botón &quot;Reportar&quot; en el detalle de cada
-                capilla. Gracias por tu paciencia.
-              </span>
-              {/* Segunda copia idéntica para loop continuo */}
-              <span className="pr-16 text-sm text-on-surface-variant" aria-hidden="true">
-                Los horarios pueden no estar actualizados — estamos verificando los datos con
-                cada parroquia. Si encontrás un error, usá el botón &quot;Reportar&quot; en el detalle de cada
-                capilla. Gracias por tu paciencia.
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
+      {/* Aviso de verificación: fijo y cerrable (antes era un texto que se desplazaba). */}
+      <AvisoVerificacion />
 
       {/* Search + Filtros: alineados al mismo eje izquierdo que la grilla */}
       <div className="space-y-6">
@@ -333,7 +357,8 @@ function HomeContent() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar parroquias..."
+            aria-label="Buscar capilla o parroquia por nombre o dirección"
+            placeholder="Buscar por nombre o calle..."
             className="w-full border-0 border-b-[1.5px] border-outline-variant bg-transparent py-4 pl-12 pr-4 text-base text-on-surface outline-none transition-colors placeholder:text-on-surface-variant/60 focus:border-primary"
           />
         </div>
@@ -491,8 +516,21 @@ function HomeContent() {
       )}
 
       {noLocation && !loading && !error && (
-        <div className="w-full max-w-2xl rounded-xl bg-surface-container-low p-4 text-sm text-on-surface-variant">
-          No pudimos obtener tu ubicación. Mostrando todas las iglesias.
+        <div className="flex w-full max-w-2xl flex-col gap-3 rounded-xl bg-surface-container-low p-4 text-sm text-on-surface-variant sm:flex-row sm:items-center">
+          <p className="flex-1">
+            {motivoSinUbicacion === "denegada"
+              ? "Tu navegador no nos deja ver tu ubicación. Para ver las más cercanas, permitila en la configuración del sitio. Mientras tanto, te mostramos primero las misas que empiezan antes."
+              : "No pudimos obtener tu ubicación. Te mostramos primero las misas que empiezan antes."}
+          </p>
+          <button
+            type="button"
+            onClick={pedirUbicacion}
+            disabled={pidiendoUbicacion}
+            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-medium text-on-primary transition-colors hover:bg-primary/90 disabled:opacity-60"
+          >
+            <MapPin className="h-4 w-4" aria-hidden="true" />
+            {pidiendoUbicacion ? "Buscando…" : "Usar mi ubicación"}
+          </button>
         </div>
       )}
 

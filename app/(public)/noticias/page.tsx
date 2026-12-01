@@ -81,7 +81,7 @@ export default async function NoticiasPage() {
           <Portada notas={lista} />
         </div>
         <div className="self-start lg:col-start-2 lg:row-start-2">
-          <Agenda eventos={(eventos ?? []) as unknown as EventoAgenda[]} />
+          <Agenda eventos={(eventos ?? []) as unknown as EventoAgenda[]} slugsLiturgia={slugsLiturgia} />
         </div>
       </div>
 

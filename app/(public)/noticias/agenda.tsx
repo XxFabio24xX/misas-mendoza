@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { Calendar, ChevronRight, MapPin } from "lucide-react";
 import { tipoEventoColor, tipoEventoLabel } from "@/lib/eventos-tipos";
+import { fechaTexto, proximosAvisos } from "@/lib/agenda-liturgica";
+import { hoyLocal } from "@/lib/tiempo-liturgico";
 
 export type EventoAgenda = {
   id: string;
@@ -36,7 +38,7 @@ function cuando(inicio: string, fin: string | null): string {
 
 // La lista viene del servidor (cacheada) y se filtra acá contra la hora real:
 // así una actividad que ya pasó no queda visible hasta la próxima revalidación.
-export function Agenda({ eventos }: { eventos: EventoAgenda[] }) {
+export function Agenda({ eventos, slugsLiturgia = [] }: { eventos: EventoAgenda[]; slugsLiturgia?: string[] }) {
   const ahora = useSyncExternalStore(sinSuscripcion, () => Math.floor(Date.now() / 60_000), () => null);
   const proximos =
     ahora === null
@@ -49,13 +51,7 @@ export function Agenda({ eventos }: { eventos: EventoAgenda[] }) {
         Agenda
       </h2>
       {proximos.length === 0 ? (
-        <p className="mt-3 rounded-xl border border-dashed border-outline-variant/60 p-4 text-sm text-on-surface-variant">
-          No hay actividades próximas cargadas. ¿Tu parroquia organiza algo?{" "}
-          <Link href="/contacto" className="font-medium text-primary hover:underline">
-            Contanos
-          </Link>
-          .
-        </p>
+        <SinActividades slugsLiturgia={slugsLiturgia} />
       ) : (
         <ul className="mt-3 divide-y divide-outline-variant/40 overflow-hidden rounded-xl border border-outline-variant/50 bg-surface-container-lowest">
           {proximos.map((e) => (
@@ -87,5 +83,52 @@ export function Agenda({ eventos }: { eventos: EventoAgenda[] }) {
         </ul>
       )}
     </section>
+  );
+}
+
+/**
+ * Sin actividades de parroquias cargadas, la Agenda no queda vacía: muestra las
+ * próximas fechas del calendario de la Iglesia (se calculan solas cada año).
+ */
+function SinActividades({ slugsLiturgia }: { slugsLiturgia: string[] }) {
+  const hoy = useSyncExternalStore(sinSuscripcion, () => hoyLocal(), () => null);
+  const fechas = hoy ? proximosAvisos(hoy, 3) : [];
+
+  return (
+    <div className="mt-3 overflow-hidden rounded-xl border border-outline-variant/50 bg-surface-container-lowest">
+      <p className="px-4 pt-4 text-xs font-semibold text-on-surface-variant">Próximas fechas de la Iglesia</p>
+      {/* El espacio se reserva en el HTML del servidor: la fecha de hoy se calcula en el navegador. */}
+      <ul className="min-h-36 divide-y divide-outline-variant/40">
+        {fechas.map((a) => {
+          // Solo se linkea a notas publicadas; si no, al buscador de horarios (o nada).
+          const href = a.slug && slugsLiturgia.includes(a.slug) ? `/noticias/${a.slug}` : a.href;
+          const contenido = (
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold text-on-surface">{a.titulo}</span>
+              <span className="block text-xs text-on-surface-variant">{fechaTexto(a.hasta)}</span>
+            </span>
+          );
+          return (
+            <li key={a.id}>
+              {href ? (
+                <Link href={href} className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-container-high">
+                  {contenido}
+                  <ChevronRight className="h-4 w-4 shrink-0 text-on-surface-variant" />
+                </Link>
+              ) : (
+                <div className="flex items-center gap-3 px-4 py-3">{contenido}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="border-t border-outline-variant/40 px-4 py-3 text-xs text-on-surface-variant">
+        ¿Tu parroquia organiza una actividad?{" "}
+        <Link href="/contacto" className="font-medium text-primary hover:underline">
+          Contanos
+        </Link>{" "}
+        y la sumamos.
+      </p>
+    </div>
   );
 }

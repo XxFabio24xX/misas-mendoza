@@ -18,7 +18,7 @@ export const metadata: Metadata = {
     template: "%s | Misas Mendoza",
   },
   description:
-    "Horarios de misas en Mendoza. Encontrá la capilla más cercana, sus horarios, confesiones y eventos en Capital, Godoy Cruz, Guaymallén, Las Heras y Maipú.",
+    "Horarios de misa en Mendoza: la capilla más cercana y sus misas en Capital, Godoy Cruz, Guaymallén, Las Heras, Luján de Cuyo, Maipú, Junín y San Martín.",
   keywords: [
     "misas mendoza",
     "horario de misas mendoza",
