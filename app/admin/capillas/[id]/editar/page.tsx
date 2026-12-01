@@ -17,6 +17,7 @@ import { CandleLoader } from "@/app/components/candle-loader";
 import ConfirmDialog from "@/app/components/confirm-dialog";
 import { exigirOk } from "@/lib/resultado";
 import { useAvisoCambiosSinGuardar } from "@/hooks/useAvisoCambiosSinGuardar";
+import { BuscadorUbicacion } from "@/app/components/buscador-ubicacion";
 
 const LocationPicker = dynamic(
   () => import("@/app/components/location-picker"),
@@ -525,6 +526,10 @@ export default function EditarCapillaPage() {
           <div className="grid gap-5 md:grid-cols-2">
             <div className="flex flex-col gap-4 md:col-span-2">
               <p className="text-sm text-on-surface-variant">Hacé clic en el mapa para ajustar la ubicación.</p>
+              <BuscadorUbicacion
+                sugerencia={lugar ? `${lugar.direccion}, ${lugar.departamento}` : undefined}
+                onUbicar={(newLat, newLng) => { setLat(newLat); setLng(newLng); marcarCambio(); }}
+              />
               <LocationPicker lat={lat} lng={lng} centrarEnPunto zoom={15} onChange={(newLat, newLng) => { setLat(newLat); setLng(newLng); marcarCambio(); }} />
             </div>
             <div>

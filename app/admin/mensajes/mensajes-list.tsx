@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { MessageSquare } from "lucide-react";
+import { MessageSquare, MapPin } from "lucide-react";
 import { MensajeDrawer } from "./mensaje-drawer";
 
 export type Mensaje = {
@@ -79,7 +79,7 @@ export function MensajesList({ mensajes }: { mensajes: Mensaje[] }) {
                 {m.mensaje.length > 120 ? `${m.mensaje.slice(0, 120)}…` : m.mensaje}
               </p>
               {m.tipo === "error_horario" && m.lugar_nombre && (
-                <p className="mt-1 text-xs text-on-surface-variant">📍 {m.lugar_nombre}</p>
+                <p className="mt-1 flex items-center gap-1 text-xs text-on-surface-variant"><MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {m.lugar_nombre}</p>
               )}
               <p className="mt-1.5 text-xs text-on-surface-variant">{tiempoRelativo(m.created_at)}</p>
             </div>

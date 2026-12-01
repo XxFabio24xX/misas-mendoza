@@ -7,6 +7,7 @@ import { MensajesList, type Mensaje } from "./mensajes-list";
 export const dynamic = "force-dynamic";
 
 const ESTADOS = ["todos", "nuevo", "leido", "respondido"] as const;
+const POR_PAGINA = 30;
 const TIPOS = ["todos", "sugerencia", "error_horario"] as const;
 
 const ESTADO_LABEL: Record<(typeof ESTADOS)[number], string> = {
@@ -37,25 +38,31 @@ export default async function MensajesPage({
   const filtroTipo = TIPOS.includes(params.tipo as (typeof TIPOS)[number])
     ? (params.tipo as (typeof TIPOS)[number])
     : "todos";
+  const pagina = Math.max(1, Number(params.pag) || 1);
+
+  // supabaseAdmin bypasea RLS: replicamos acá el mismo filtro que la policy
+  // "admin_departamento lee mensajes" (departamento propio o NULL).
+  const alcance = perfil.rol === "admin_departamento"
+    ? `departamento.is.null,departamento.eq.${perfil.departamento_asignado}`
+    : null;
 
   let query = supabaseAdmin
     .from("mensajes")
-    .select("*, lugar:lugares(id, nombre, slug)")
-    .order("created_at", { ascending: false });
-
-  if (perfil.rol === "admin_departamento") {
-    // supabaseAdmin bypasea RLS: replicamos acá el mismo filtro que la
-    // policy "admin_departamento lee mensajes" (departamento propio o NULL).
-    query = query.or(
-      `departamento.is.null,departamento.eq.${perfil.departamento_asignado}`,
-    );
-  }
+    .select("*, lugar:lugares(id, nombre, slug)", { count: "exact" })
+    .order("created_at", { ascending: false })
+    .range((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA - 1);
+  if (alcance) query = query.or(alcance);
   if (filtroEstado !== "todos") query = query.eq("estado", filtroEstado);
   if (filtroTipo !== "todos") query = query.eq("tipo", filtroTipo);
 
-  const { data: mensajes } = await query;
+  // Los nuevos se cuentan aparte: antes el título dependía del filtro activo.
+  let qNuevos = supabaseAdmin.from("mensajes").select("id", { count: "exact", head: true }).eq("estado", "nuevo");
+  if (alcance) qNuevos = qNuevos.or(alcance);
 
-  const nuevos = mensajes?.filter((m) => m.estado === "nuevo").length ?? 0;
+  const [{ data: mensajes, count: total }, { count: cantNuevos }] = await Promise.all([query, qNuevos]);
+  const nuevos = cantNuevos ?? 0;
+  const totalPaginas = Math.max(1, Math.ceil((total ?? 0) / POR_PAGINA));
+  const hrefPagina = (n: number) => `/admin/mensajes?estado=${filtroEstado}&tipo=${filtroTipo}${n > 1 ? `&pag=${n}` : ""}`;
 
   const chipClass = (active: boolean) =>
     `rounded-full border px-4 py-1.5 text-xs font-medium transition-colors ${
@@ -89,6 +96,24 @@ export default async function MensajesPage({
       </div>
 
       <MensajesList mensajes={(mensajes ?? []) as unknown as Mensaje[]} />
+
+      {totalPaginas > 1 && (
+        <nav aria-label="Páginas de mensajes" className="mt-6 flex items-center justify-between gap-3 text-sm">
+          {pagina > 1 ? (
+            <Link href={hrefPagina(pagina - 1)} className="rounded-lg border border-outline-variant px-3.5 py-2 font-medium text-on-surface-variant hover:bg-surface-container">
+              ← Más nuevos
+            </Link>
+          ) : <span />}
+          <span className="text-on-surface-variant">
+            Página {pagina} de {totalPaginas} · {total} mensajes
+          </span>
+          {pagina < totalPaginas ? (
+            <Link href={hrefPagina(pagina + 1)} className="rounded-lg border border-outline-variant px-3.5 py-2 font-medium text-on-surface-variant hover:bg-surface-container">
+              Más viejos →
+            </Link>
+          ) : <span />}
+        </nav>
+      )}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import { MapContainer, TileLayer, Marker, useMapEvents } from "react-leaflet";
+import { useEffect } from "react";
+import { MapContainer, TileLayer, Marker, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
@@ -59,6 +60,15 @@ function ClickHandler({
   return null;
 }
 
+/** Si el pin cambia desde afuera (buscador de dirección) y queda fuera de la vista, lleva el mapa hasta él. */
+function SeguirPunto({ lat, lng }: { lat: number; lng: number }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!map.getBounds().contains([lat, lng])) map.setView([lat, lng], Math.max(map.getZoom(), 16));
+  }, [map, lat, lng]);
+  return null;
+}
+
 export default function LocationPicker({
   lat,
   lng,
@@ -87,6 +97,7 @@ export default function LocationPicker({
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
       <ClickHandler onChange={onChange} />
+      {hayPunto && <SeguirPunto lat={lat} lng={lng} />}
       {hayPunto && (
         <Marker
           position={[lat, lng]}
