@@ -66,8 +66,8 @@ async function assertPuedeGestionarSolicitud(perfil: Perfil, solicitudId: string
 }
 
 /**
- * Aprueba la solicitud eliminando la capilla. La fila de la solicitud
- * desaparece junto con ella (FK lugar_id ON DELETE CASCADE).
+ * Aprueba la solicitud eliminando la capilla. La solicitud queda en el
+ * historial con lugar_id NULL y el nombre en datos_propuestos (migración 035).
  */
 export async function aprobarSolicitudBaja(solicitudId: string) {
   return ejecutar(async () => {
@@ -114,13 +114,33 @@ export async function aprobarSolicitudBaja(solicitudId: string) {
       return;
     }
 
+    const { data: lugar } = await supabaseAdmin
+      .from("lugares")
+      .select("nombre, departamento")
+      .eq("id", solicitud.lugar_id)
+      .maybeSingle();
+
     const { error } = await supabaseAdmin
       .from("lugares")
       .delete()
       .eq("id", solicitud.lugar_id);
     if (error) throw new Error(error.message);
 
+    // Con la FK en ON DELETE SET NULL (migración 035) la solicitud sobrevive
+    // con lugar_id NULL: se marca aprobada y guarda qué capilla era (el
+    // departamento también lo usa la RLS de admin_departamento). Sin la 035
+    // la solicitud ya se borró en cascada y este update no hace nada.
+    await supabaseAdmin
+      .from("solicitudes")
+      .update({
+        estado: "aprobada",
+        revisado_por: perfil.id,
+        datos_propuestos: lugar ? { nombre: lugar.nombre, departamento: lugar.departamento } : null,
+      })
+      .eq("id", solicitudId);
+
     revalidatePath("/admin/solicitudes");
+    revalidatePath("/admin/mis-solicitudes");
     revalidatePath("/admin/capillas");
     revalidatePath("/admin");
     revalidatePath("/");

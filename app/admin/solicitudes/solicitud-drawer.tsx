@@ -460,7 +460,13 @@ export function SolicitudDrawer({
               : "Cambios propuestos"}
           </h3>
           <div className="mt-3">
-            {!datos ? (
+            {solicitud.tipo === "baja" && recursoDe(solicitud) === "capilla" ? (
+              <p className="text-sm text-on-surface">
+                {solicitud.estado === "aprobada"
+                  ? `Se eliminó la capilla${typeof datos?.nombre === "string" ? ` "${datos.nombre}"` : ""} junto con sus horarios.`
+                  : "Eliminar la capilla junto con todos sus horarios. El motivo está arriba."}
+              </p>
+            ) : !datos ? (
               <p className="text-sm text-on-surface-variant">
                 No hay datos adicionales para esta solicitud.
               </p>
