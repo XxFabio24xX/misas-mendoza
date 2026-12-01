@@ -207,7 +207,7 @@ export function SolicitudesList({ initialSolicitudes }: { initialSolicitudes: So
 
       {pendientes.length === 0 && (
         <div className="flex flex-col items-center gap-2 rounded-xl bg-surface-container-low py-12 text-center">
-          <Inbox className="h-8 w-8 text-on-surface-variant/50" />
+          <Inbox className="h-8 w-8 text-on-surface-variant" />
           <p className="text-sm text-on-surface-variant">No hay solicitudes pendientes.</p>
         </div>
       )}

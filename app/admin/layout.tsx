@@ -40,7 +40,7 @@ type NavItem = {
 };
 
 const superAdminNavItems: NavItem[] = [
-  { href: "/admin", label: "Inicio del Panel", icon: LayoutDashboard },
+  { href: "/admin", label: "Inicio del panel", icon: LayoutDashboard },
   { href: "/admin/capillas", label: "Capillas", icon: Church },
   { href: "/admin/noticias", label: "Noticias", icon: Newspaper },
   { href: "/admin/eventos", label: "Agenda", icon: Calendar },
@@ -71,7 +71,7 @@ const superAdminNavItems: NavItem[] = [
 ];
 
 const adminDepartamentoNavItems: NavItem[] = [
-  { href: "/admin", label: "Inicio del Panel", icon: LayoutDashboard },
+  { href: "/admin", label: "Inicio del panel", icon: LayoutDashboard },
   { href: "/admin/capillas", label: "Capillas", icon: Church },
   { href: "/admin/noticias", label: "Noticias", icon: Newspaper },
   { href: "/admin/eventos", label: "Agenda", icon: Calendar },
@@ -90,7 +90,7 @@ const adminDepartamentoNavItems: NavItem[] = [
 ];
 
 const editorNavItems: NavItem[] = [
-  { href: "/admin", label: "Inicio del Panel", icon: LayoutDashboard },
+  { href: "/admin", label: "Inicio del panel", icon: LayoutDashboard },
   { href: "/admin/capillas", label: "Capillas", icon: Church },
   { href: "/admin/noticias", label: "Noticias", icon: Newspaper },
   { href: "/admin/eventos", label: "Agenda", icon: Calendar },
@@ -179,13 +179,20 @@ export default function AdminLayout({
     router.push("/login");
   }, [router]);
 
-  // Auto-logout por inactividad — 1 hora.
+  // Auto-logout por inactividad — 1 hora, con aviso 2 minutos antes para no
+  // perder lo que se esté escribiendo.
+  const [avisoInactividad, setAvisoInactividad] = useState(false);
   useEffect(() => {
     const INACTIVIDAD_MS = 60 * 60 * 1000; // 1 hora
+    const AVISO_MS = 2 * 60 * 1000;
     let timer: ReturnType<typeof setTimeout>;
+    let timerAviso: ReturnType<typeof setTimeout>;
 
     const resetTimer = () => {
       clearTimeout(timer);
+      clearTimeout(timerAviso);
+      setAvisoInactividad(false);
+      timerAviso = setTimeout(() => setAvisoInactividad(true), INACTIVIDAD_MS - AVISO_MS);
       timer = setTimeout(handleLogout, INACTIVIDAD_MS);
     };
 
@@ -195,6 +202,7 @@ export default function AdminLayout({
 
     return () => {
       clearTimeout(timer);
+      clearTimeout(timerAviso);
       eventos.forEach((e) => window.removeEventListener(e, resetTimer));
     };
   }, [handleLogout]);
@@ -306,14 +314,14 @@ export default function AdminLayout({
             className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-on-surface-variant transition-colors hover:bg-surface-container hover:text-primary"
           >
             <Home className="h-5 w-5" />
-            Volver al Inicio
+            Ir al sitio
           </Link>
           <button
             onClick={handleLogout}
             className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-on-surface-variant transition-colors hover:bg-surface-container hover:text-error"
           >
             <LogOut className="h-5 w-5" />
-            Cerrar Sesión
+            Cerrar sesión
           </button>
         </div>
       </aside>
@@ -336,6 +344,11 @@ export default function AdminLayout({
           <ThemeToggle />
         </div>
 
+        {avisoInactividad && (
+          <div role="alert" className="sticky top-0 z-1150 bg-error-container px-4 py-3 text-center text-sm font-medium text-on-error-container">
+            Por inactividad, tu sesión se cierra en 2 minutos. Tocá la pantalla o una tecla para seguir; si tenés algo sin guardar, guardalo.
+          </div>
+        )}
         <main className="flex-1 w-full max-w-[100vw] overflow-x-hidden px-4 py-6 lg:px-8 pb-20 lg:pb-6">
           {children}
         </main>
@@ -473,14 +486,14 @@ export default function AdminLayout({
                 className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-on-surface-variant transition-colors hover:bg-surface-container hover:text-primary"
               >
                 <Home className="h-5 w-5" />
-                Volver al Inicio
+                Ir al sitio
               </Link>
               <button
                 onClick={() => { handleLogout(); }}
                 className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-on-surface-variant transition-colors hover:bg-surface-container hover:text-error"
               >
                 <LogOut className="h-5 w-5" />
-                Cerrar Sesión
+                Cerrar sesión
               </button>
             </div>
           </aside>

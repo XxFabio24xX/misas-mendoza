@@ -77,7 +77,7 @@ function HorarioRow({ h }: { h: HorarioPropuesto }) {
           )}
         </div>
       </div>
-      {obs && <p className="text-xs text-on-surface-variant/70">{obs}</p>}
+      {obs && <p className="text-xs text-on-surface-variant">{obs}</p>}
     </li>
   );
 }
@@ -256,10 +256,10 @@ function DetalleHorarioSuelto({ datos }: { datos: Record<string, unknown> }) {
       {accion === "agregar" && (
         <div>
           <dt className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-            Horario propuesto
+            {Array.isArray(datos.horarios) && datos.horarios.length > 1 ? "Horarios propuestos" : "Horario propuesto"}
           </dt>
           <dd className="mt-1.5">
-            <HorariosPropuestos horarios={datos.horario ? [datos.horario] : []} />
+            <HorariosPropuestos horarios={Array.isArray(datos.horarios) ? datos.horarios : datos.horario ? [datos.horario] : []} />
           </dd>
         </div>
       )}
@@ -440,7 +440,7 @@ export function SolicitudDrawer({
 
         <h2 id="solicitud-drawer-titulo" className="mt-3 text-lg font-semibold text-on-surface">{nombreSolicitud(solicitud)}</h2>
         <p className="mt-1 whitespace-pre-line text-sm text-on-surface-variant">{solicitud.motivo}</p>
-        <p className="mt-2 text-xs text-on-surface-variant/70">
+        <p className="mt-2 text-xs text-on-surface-variant">
           Solicitada por {solicitud.perfiles?.nombre_completo ?? "—"}
           {solicitud.perfiles?.email ? ` (${solicitud.perfiles.email})` : ""} ·{" "}
           {format(new Date(solicitud.created_at), "d MMM yyyy, HH:mm", { locale: es })}

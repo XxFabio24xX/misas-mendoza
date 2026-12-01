@@ -133,6 +133,7 @@ export function VoluntariosList({
                     href={`/admin/voluntarios/${perfil.id}/editar`}
                     className="rounded-lg p-2 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-primary"
                     title="Editar"
+                    aria-label={`Editar: ${perfil.nombre_completo ?? ""}`}
                   >
                     <Pencil className="h-4 w-4" />
                   </Link>
@@ -140,6 +141,7 @@ export function VoluntariosList({
                     onClick={() => setDeleteTarget(perfil.id)}
                     className="rounded-lg p-2 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-error"
                     title="Eliminar"
+                    aria-label={`Eliminar: ${perfil.nombre_completo ?? ""}`}
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -207,6 +209,7 @@ export function VoluntariosList({
                           href={`/admin/voluntarios/${perfil.id}/editar`}
                           className="rounded-lg p-2 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-primary"
                           title="Editar"
+                          aria-label={`Editar: ${perfil.nombre_completo ?? ""}`}
                         >
                           <Pencil className="h-4 w-4" />
                         </Link>
@@ -214,6 +217,7 @@ export function VoluntariosList({
                           onClick={() => setDeleteTarget(perfil.id)}
                           className="rounded-lg p-2 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-error"
                           title="Eliminar"
+                          aria-label={`Eliminar: ${perfil.nombre_completo ?? ""}`}
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>

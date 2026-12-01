@@ -59,9 +59,11 @@ function NuevoEventoForm() {
   const [base, setBase] = useState<EventoBase | null>(null);
   const [baseLoading, setBaseLoading] = useState(duplicarId !== null);
   const [esEditor, setEsEditor] = useState(false);
+  // Editor y admin de departamento solo operan en el suyo: el campo queda fijo.
+  const [deptoFijo, setDeptoFijo] = useState<string | null>(null);
 
   useEffect(() => {
-    supabase.from("lugares").select("id,nombre,departamento").order("nombre").then(({ data }) => {
+    supabase.from("lugares").select("id,nombre,departamento").eq("activo", true).order("nombre").then(({ data }) => {
       if (data) setLugares(data);
     });
   }, []);
@@ -71,10 +73,13 @@ function NuevoEventoForm() {
       if (!user) return;
       const { data } = await supabase
         .from("perfiles")
-        .select("rol")
+        .select("rol, departamento_asignado")
         .eq("id", user.id)
         .single();
       setEsEditor(data?.rol === "editor");
+      const fijo = data && data.rol !== "super_admin" ? (data.departamento_asignado as string | null) : null;
+      setDeptoFijo(fijo);
+      if (fijo) setDepartamento(fijo);
     });
   }, []);
 
@@ -151,11 +156,11 @@ function NuevoEventoForm() {
   return (
     <div className="mx-auto max-w-2xl">
       <Breadcrumb items={[
-        { label: "Eventos", href: "/admin/eventos" },
+        { label: "Agenda", href: "/admin/eventos" },
         { label: "Nuevo evento" },
       ]} />
       <div>
-        <h1 className="text-xl font-semibold text-on-surface md:text-2xl">Nuevo Evento</h1>
+        <h1 className="text-xl font-semibold text-on-surface md:text-2xl">Nueva actividad</h1>
         <p className="mt-0.5 text-sm text-on-surface-variant">
           {base
             ? "Duplicando un evento existente: revisá los datos y completá las fechas."
@@ -199,8 +204,11 @@ function NuevoEventoForm() {
               className="mt-1.5 block w-full appearance-none rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2.5 pr-8 text-sm text-on-surface outline-none transition-colors focus:border-primary"
             >
               <option value="" disabled>Seleccioná...</option>
-              {DEPARTAMENTOS.map((d) => (<option key={d} value={d}>{d}</option>))}
+              {(deptoFijo ? [deptoFijo] : DEPARTAMENTOS).map((d) => (<option key={d} value={d}>{d}</option>))}
             </select>
+              {deptoFijo && (
+                <p className="mt-1 text-xs text-on-surface-variant">Tu cuenta opera en {deptoFijo}.</p>
+              )}
           </div>
 
           <div>
@@ -230,14 +238,14 @@ function NuevoEventoForm() {
           </div>
 
           <div>
-            <label htmlFor="fecha_inicio_date" className="text-sm font-medium text-on-surface">Fecha de Inicio</label>
+            <label htmlFor="fecha_inicio_date" className="text-sm font-medium text-on-surface">Fecha de inicio</label>
             <DateInputDMY id="fecha_inicio_date" name="fecha_inicio_date" required
               className="mt-1.5 block w-full rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2.5 text-sm text-on-surface outline-none transition-colors focus:border-primary"
             />
           </div>
 
           <div>
-            <label htmlFor="fecha_inicio_time" className="text-sm font-medium text-on-surface">Hora de Inicio</label>
+            <label htmlFor="fecha_inicio_time" className="text-sm font-medium text-on-surface">Hora de inicio</label>
             <select id="fecha_inicio_time" name="fecha_inicio_time" required defaultValue=""
               className="mt-1.5 block w-full appearance-none rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2.5 pr-8 text-sm text-on-surface outline-none transition-colors focus:border-primary"
             >
@@ -249,14 +257,14 @@ function NuevoEventoForm() {
           </div>
 
           <div>
-            <label htmlFor="fecha_fin_date" className="text-sm font-medium text-on-surface">Fecha de Fin <span className="text-on-surface-variant font-normal">(opcional)</span></label>
+            <label htmlFor="fecha_fin_date" className="text-sm font-medium text-on-surface">Fecha de fin <span className="text-on-surface-variant font-normal">(opcional)</span></label>
             <DateInputDMY id="fecha_fin_date" name="fecha_fin_date"
               className="mt-1.5 block w-full rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2.5 text-sm text-on-surface outline-none transition-colors focus:border-primary"
             />
           </div>
 
           <div>
-            <label htmlFor="fecha_fin_time" className="text-sm font-medium text-on-surface">Hora de Fin <span className="text-on-surface-variant font-normal">(opcional)</span></label>
+            <label htmlFor="fecha_fin_time" className="text-sm font-medium text-on-surface">Hora de fin <span className="text-on-surface-variant font-normal">(opcional)</span></label>
             <select id="fecha_fin_time" name="fecha_fin_time" defaultValue=""
               className="mt-1.5 block w-full appearance-none rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2.5 pr-8 text-sm text-on-surface outline-none transition-colors focus:border-primary"
             >
@@ -288,7 +296,7 @@ function NuevoEventoForm() {
               <label htmlFor="activo"
                      className="text-sm font-medium text-on-surface
                                 cursor-pointer">
-                Publicar evento
+                Publicar en el sitio
               </label>
               <p className="text-xs text-on-surface-variant mt-0.5">
                 Si está desmarcado, el evento no será visible al público.

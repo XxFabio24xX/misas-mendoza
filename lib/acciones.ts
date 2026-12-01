@@ -15,7 +15,10 @@ import { AuthError } from "./auth-server";
 export class ErrorUsuario extends Error {}
 
 /** Lo que devuelve la acción (si devuelve algo) más un `error` opcional. */
-export type ResultadoAccion<T = void> = { error?: string } & Partial<NonNullable<Exclude<T, void>>>;
+type DatosDe<T> = [Exclude<T, void | undefined | null>] extends [never]
+  ? object // la acción no devuelve nada: solo puede traer `error`
+  : Partial<Exclude<T, void | undefined | null>>;
+export type ResultadoAccion<T = void> = { error?: string } & DatosDe<T>;
 
 const ERROR_GENERICO =
   "No se pudo guardar. Probá de nuevo en un momento; si sigue fallando, avisale al administrador.";

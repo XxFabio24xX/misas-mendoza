@@ -410,7 +410,15 @@ export async function agregarHorario(lugarId: string, formData: FormData) {
     if (!departamento) throw new ErrorUsuario("La capilla no existe.");
     assertDepartamentoAccess(perfil, departamento);
 
-    const datos = { lugar_id: lugarId, ...leerHorarioForm(formData) };
+    // Varios días de la semana a la vez (dia_semana="1,2,3,4,5") = una sola
+    // propuesta para el editor; antes cada día era una solicitud aparte.
+    const dias = ((formData.get("dia_semana") as string | null) ?? "").split(",").filter(Boolean);
+    const filas = (dias.length > 1 ? dias : [null]).map((dia) => {
+      const fd = new FormData();
+      formData.forEach((v, k) => fd.set(k, v));
+      if (dia !== null) fd.set("dia_semana", dia);
+      return { lugar_id: lugarId, ...leerHorarioForm(fd) };
+    });
 
     if (perfil.rol === "editor") {
       const { error } = await supabaseAdmin.from("solicitudes").insert({
@@ -419,8 +427,8 @@ export async function agregarHorario(lugarId: string, formData: FormData) {
         solicitado_por: perfil.id,
         lugar_id: lugarId,
         campo_editado: "horarios",
-        motivo: "Solicitud de nuevo horario",
-        datos_propuestos: { accion: "agregar", horario: datos },
+        motivo: filas.length > 1 ? `Propuesta de ${filas.length} horarios nuevos` : "Propuesta de horario nuevo",
+        datos_propuestos: filas.length > 1 ? { accion: "agregar", horarios: filas } : { accion: "agregar", horario: filas[0] },
       });
       if (error) throw new Error(error.message);
 
@@ -429,7 +437,7 @@ export async function agregarHorario(lugarId: string, formData: FormData) {
       return { solicitud: true as const };
     }
 
-    const { error } = await supabaseAdmin.from("horarios").insert(datos);
+    const { error } = await supabaseAdmin.from("horarios").insert(filas);
     if (error) throw new Error(error.message);
 
     revalidatePath(`/admin/capillas/${lugarId}/horarios`);

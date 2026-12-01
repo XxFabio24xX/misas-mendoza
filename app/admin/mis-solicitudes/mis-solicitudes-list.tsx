@@ -19,7 +19,7 @@ export function MisSolicitudesList({ solicitudes }: { solicitudes: Solicitud[] }
   if (solicitudes.length === 0) {
     return (
       <div className="mt-6 flex flex-col items-center gap-2 rounded-xl bg-surface-container-low py-12 text-center">
-        <ListChecks className="h-8 w-8 text-on-surface-variant/50" />
+        <ListChecks className="h-8 w-8 text-on-surface-variant" />
         <p className="text-sm text-on-surface-variant">
           Todavía no enviaste ninguna solicitud.
         </p>

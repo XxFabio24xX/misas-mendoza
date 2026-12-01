@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { X } from "lucide-react";
+import { Clock, ExternalLink, Search, X } from "lucide-react";
 import { actualizarMensaje } from "./actions";
 import { TIPO_BADGE, type Mensaje } from "./mensajes-list";
 import { exigirOk } from "@/lib/resultado";
@@ -27,6 +27,26 @@ export function MensajeDrawer({
   const [guardado, setGuardado] = useState(false);
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+
+  // Abrir un mensaje nuevo lo marca como leído (antes había que cambiarlo a mano).
+  useEffect(() => {
+    if (mensaje.estado !== "nuevo") return;
+    actualizarMensaje(mensaje.id, { estado: "leido" }).then((r) => {
+      if (!r.error) {
+        setEstado("leido");
+        router.refresh();
+      }
+    });
+  }, [mensaje.id, mensaje.estado, router]);
+
+  // Escape cierra el panel.
+  useEffect(() => {
+    const alTeclear = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", alTeclear);
+    return () => window.removeEventListener("keydown", alTeclear);
+  }, [onClose]);
 
   const handleEstadoChange = (nuevoEstado: Mensaje["estado"]) => {
     setEstado(nuevoEstado);
@@ -60,7 +80,12 @@ export function MensajeDrawer({
   return (
     <div className="fixed inset-0 z-1200">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
-      <aside className="fixed right-0 top-0 h-full w-full max-w-lg overflow-y-auto bg-surface-container p-6 shadow-xl">
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-label={mensaje.tipo === "error_horario" ? "Reporte de error en horarios" : "Mensaje"}
+        className="fixed right-0 top-0 h-full w-full max-w-lg overflow-y-auto bg-surface-container p-6 shadow-xl"
+      >
         <button
           onClick={onClose}
           aria-label="Cerrar"
@@ -114,15 +139,33 @@ export function MensajeDrawer({
               {mensaje.departamento ? `${mensaje.departamento} · ` : ""}
               {mensaje.lugar_nombre ?? "—"}
             </p>
-            {mensaje.lugar && (
-              <Link
-                href={`/capilla/${mensaje.lugar.slug}`}
-                target="_blank"
-                className="mt-1 inline-block text-sm text-primary hover:underline"
-              >
-                Ver capilla →
-              </Link>
-            )}
+            {/* Del reporte a la corrección en un paso. */}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {mensaje.lugar ? (
+                <>
+                  <Link
+                    href={`/admin/capillas/${mensaje.lugar.id}/horarios`}
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-sm font-medium text-on-primary transition-colors hover:bg-primary/90"
+                  >
+                    <Clock className="h-4 w-4" /> Corregir horarios
+                  </Link>
+                  <Link
+                    href={`/capilla/${mensaje.lugar.slug}`}
+                    target="_blank"
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-outline-variant px-3.5 py-2 text-sm font-medium text-on-surface-variant transition-colors hover:bg-surface-container-high"
+                  >
+                    Ver en el sitio <ExternalLink className="h-3.5 w-3.5" />
+                  </Link>
+                </>
+              ) : mensaje.lugar_nombre ? (
+                <Link
+                  href={`/admin/capillas?q=${encodeURIComponent(mensaje.lugar_nombre)}`}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-outline-variant px-3.5 py-2 text-sm font-medium text-on-surface-variant transition-colors hover:bg-surface-container-high"
+                >
+                  <Search className="h-4 w-4" /> Buscar la capilla en el panel
+                </Link>
+              ) : null}
+            </div>
           </div>
         )}
 

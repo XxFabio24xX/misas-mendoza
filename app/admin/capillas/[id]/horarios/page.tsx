@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore, useTransition } from "react";
 import { unstable_rethrow, useParams } from "next/navigation";
 import { Clock, Loader2, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import Link from "next/link";
@@ -11,6 +11,8 @@ import { Breadcrumb } from "@/app/admin/components/breadcrumb";
 import { CandleLoader } from "@/app/components/candle-loader";
 import ConfirmDialog from "@/app/components/confirm-dialog";
 import { exigirOk } from "@/lib/resultado";
+
+const sinSuscripcion = () => () => {};
 
 const DIAS = [
   { value: 0, label: "Domingo", short: "Dom" },
@@ -113,6 +115,14 @@ export default function HorariosPage() {
   const [horarioAEliminar, setHorarioAEliminar] = useState<string | null>(null);
   const [eliminando, setEliminando] = useState(false);
   const [esEditor, setEsEditor] = useState(false);
+  const [propuestasPendientes, setPropuestasPendientes] = useState(0);
+  // Llegó desde "Revisar ocultas" (?volver=revisar): ofrecer la vuelta al mismo lugar.
+  // Se lee del navegador para no exigir un Suspense por useSearchParams.
+  const vieneDeRevisar = useSyncExternalStore(
+    sinSuscripcion,
+    () => new URLSearchParams(window.location.search).get("volver") === "revisar",
+    () => false,
+  );
 
   const fetchLugar = useCallback(async () => {
     if (!id) return;
@@ -132,7 +142,18 @@ export default function HorariosPage() {
       .eq("id", user.id)
       .maybeSingle();
     setEsEditor(perfil?.rol === "editor");
-  }, []);
+    if (perfil?.rol === "editor") {
+      // Propuestas propias que todavía esperan aprobación para esta capilla:
+      // así el editor no vuelve a proponer lo mismo.
+      const { count } = await supabase
+        .from("solicitudes")
+        .select("id", { count: "exact", head: true })
+        .eq("lugar_id", id)
+        .eq("solicitado_por", user.id)
+        .eq("estado", "pendiente");
+      setPropuestasPendientes(count ?? 0);
+    }
+  }, [id]);
 
   const fetchHorarios = useCallback(async () => {
     if (!id) return;
@@ -227,14 +248,13 @@ export default function HorariosPage() {
           const result = exigirOk(await agregarHorario(id, fd));
           if (result?.solicitud) esSolicitud = true;
         } else {
-          for (const dia of [...form.dias].sort((a, b) => a - b)) {
-            const fd = base();
-            fd.set("dia_semana", String(dia));
-            const result = exigirOk(await agregarHorario(id, fd));
-            if (result?.solicitud) esSolicitud = true;
-          }
+          // Todos los días en un solo envío: para un editor es una sola propuesta.
+          const fd = base();
+          fd.set("dia_semana", [...form.dias].sort((a, b) => a - b).join(","));
+          const result = exigirOk(await agregarHorario(id, fd));
+          if (result?.solicitud) esSolicitud = true;
         }
-        await fetchHorarios();
+        await Promise.all([fetchHorarios(), fetchPerfil()]); // también el contador de propuestas
         const count = form.modo === "mensual" ? 1 : form.dias.length;
         setSuccess(
           esSolicitud
@@ -256,7 +276,7 @@ export default function HorariosPage() {
     setSuccess(null);
     try {
       const result = exigirOk(await eliminarHorario(horarioId, id));
-      await fetchHorarios();
+      await Promise.all([fetchHorarios(), fetchPerfil()]); // también el contador de propuestas
       setSuccess(
         result?.solicitud
           ? "Tu propuesta fue enviada al administrador para su aprobación."
@@ -322,7 +342,7 @@ export default function HorariosPage() {
               try {
                 const result = exigirOk(await editarHorario(h.id, id, fd));
                 setEditingId(null);
-                await fetchHorarios();
+                await Promise.all([fetchHorarios(), fetchPerfil()]); // también el contador de propuestas
                 setSuccess(
                   result?.solicitud
                     ? "Tu propuesta fue enviada al administrador para su aprobación."
@@ -375,6 +395,14 @@ export default function HorariosPage() {
 
   return (
     <div className="mx-auto max-w-4xl">
+      {vieneDeRevisar && (
+        <Link
+          href={`/admin/capillas/revisar?id=${id}`}
+          className="mb-3 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+        >
+          ← Volver a revisar capillas ocultas
+        </Link>
+      )}
       <Breadcrumb items={[
         { label: "Capillas", href: "/admin/capillas" },
         { label: lugar.nombre, href: `/admin/capillas/${id}/editar` },
@@ -405,8 +433,14 @@ export default function HorariosPage() {
 
       {esEditor && (
         <div className="mb-6 rounded-xl bg-secondary-container px-5 py-4 text-sm text-on-secondary-container">
-          <strong>Modo editor:</strong> Los cambios en horarios se enviarán al administrador de tu
-          departamento para su aprobación antes de aplicarse.
+          <strong>Modo editor:</strong> los cambios en horarios se envían al administrador de tu
+          departamento y se publican cuando los aprueba.
+          {propuestasPendientes > 0 && (
+            <>
+              {" "}Tenés {propuestasPendientes === 1 ? "1 propuesta pendiente" : `${propuestasPendientes} propuestas pendientes`} para esta capilla:{" "}
+              <Link href="/admin/mis-solicitudes" className="font-medium underline">ver en Mis solicitudes</Link>.
+            </>
+          )}
         </div>
       )}
 
@@ -489,13 +523,13 @@ export default function HorariosPage() {
                   ))}
                   {dayH.length === 0 && (
                     <div className="flex flex-1 items-center justify-center py-2">
-                      <span className="text-[10px] text-on-surface-variant/40">—</span>
+                      <span className="text-[10px] text-on-surface-variant">—</span>
                     </div>
                   )}
                 </div>
                 {/* Add button */}
                 <button onClick={() => openAddFor(dia.value)} aria-label={`Agregar horario ${dia.label}`}
-                  className="cursor-pointer rounded-b-xl border-t border-outline-variant/20 py-1.5 text-center text-on-surface-variant/50 transition-colors hover:bg-surface-container-high hover:text-primary">
+                  className="cursor-pointer rounded-b-xl border-t border-outline-variant/20 py-1.5 text-center text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-primary">
                   <Plus className="mx-auto h-3 w-3" />
                 </button>
               </div>
@@ -520,7 +554,7 @@ export default function HorariosPage() {
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-base font-semibold text-on-surface">
               <Plus className="h-4 w-4 text-primary" />
-              Nuevo Horario
+              Nuevo horario
             </h2>
             <button onClick={() => { setShowPanel(false); setError(null); }}
               aria-label="Cerrar" className="cursor-pointer rounded-lg p-1.5 text-on-surface-variant transition-colors hover:bg-surface-container-high">
@@ -620,7 +654,7 @@ export default function HorariosPage() {
               <div>
                 <label htmlFor="hora-input" className="text-sm font-medium text-on-surface">Hora</label>
                 <div className="relative mt-1.5">
-                  <Clock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-on-surface-variant/60" />
+                  <Clock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-on-surface-variant" />
                   <input
                     id="hora-input"
                     type="time"
@@ -756,7 +790,7 @@ export default function HorariosPage() {
           <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-outline-variant/50 py-14 text-center">
             <Clock className="h-10 w-10 text-on-surface-variant/30" />
             <p className="mt-3 text-sm font-medium text-on-surface-variant">Sin horarios registrados</p>
-            <p className="mt-1 text-xs text-on-surface-variant/70">Usá el botón &quot;Agregar&quot; para cargar el primer horario.</p>
+            <p className="mt-1 text-xs text-on-surface-variant">Usá el botón &quot;Agregar&quot; para cargar el primer horario.</p>
             <button onClick={() => openAddFor()}
               className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-on-primary transition-colors hover:bg-primary-container hover:text-on-primary-container">
               <Plus className="h-4 w-4" /> Agregar horario

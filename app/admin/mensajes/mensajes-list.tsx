@@ -47,7 +47,7 @@ export function MensajesList({ mensajes }: { mensajes: Mensaje[] }) {
   if (mensajes.length === 0) {
     return (
       <div className="mt-8 flex flex-col items-center gap-2 rounded-xl bg-surface-container-low py-12 text-center">
-        <MessageSquare className="h-8 w-8 text-on-surface-variant/50" />
+        <MessageSquare className="h-8 w-8 text-on-surface-variant" />
         <p className="text-sm text-on-surface-variant">
           No hay mensajes que coincidan con el filtro.
         </p>
@@ -81,7 +81,7 @@ export function MensajesList({ mensajes }: { mensajes: Mensaje[] }) {
               {m.tipo === "error_horario" && m.lugar_nombre && (
                 <p className="mt-1 text-xs text-on-surface-variant">📍 {m.lugar_nombre}</p>
               )}
-              <p className="mt-1.5 text-xs text-on-surface-variant/70">{tiempoRelativo(m.created_at)}</p>
+              <p className="mt-1.5 text-xs text-on-surface-variant">{tiempoRelativo(m.created_at)}</p>
             </div>
             <button
               onClick={() => setSeleccionado(m)}

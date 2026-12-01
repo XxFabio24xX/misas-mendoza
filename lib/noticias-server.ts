@@ -4,6 +4,7 @@ import { supabaseAdmin } from "./supabase-admin";
 import { imagenPropia } from "./imagenes";
 import { DEPARTAMENTOS } from "./departamentos";
 import { esSeccion, type Seccion } from "./noticias";
+import { ErrorUsuario } from "./acciones";
 
 /** Campos editables de una nota, ya validados. */
 export type DatosNota = {
@@ -29,20 +30,20 @@ function texto(v: unknown, max: number): string {
  */
 export function validarNota(datos: Record<string, unknown>): DatosNota {
   const titulo = texto(datos.titulo, 200);
-  if (!titulo) throw new Error("El título es obligatorio.");
-  if (!esSeccion(datos.seccion)) throw new Error("Sección no válida.");
+  if (!titulo) throw new ErrorUsuario("El título es obligatorio.");
+  if (!esSeccion(datos.seccion)) throw new ErrorUsuario("Sección no válida.");
 
   const fuente = texto(datos.fuente_url, 500);
   if (fuente && !/^https?:\/\//i.test(fuente)) {
-    throw new Error("El link a la fuente tiene que empezar con http:// o https://.");
+    throw new ErrorUsuario("El link a la fuente tiene que empezar con http:// o https://.");
   }
 
   const imagen = texto(datos.imagen_url, 500);
-  if (imagen && !imagenPropia(imagen)) throw new Error("La imagen tiene que subirse desde el formulario.");
+  if (imagen && !imagenPropia(imagen)) throw new ErrorUsuario("La imagen tiene que subirse desde el formulario.");
 
   const departamento = texto(datos.departamento, 60) || null;
   if (departamento && !DEPARTAMENTOS.includes(departamento)) {
-    throw new Error("Departamento no válido.");
+    throw new ErrorUsuario("Departamento no válido.");
   }
 
   const bool = (v: unknown) => v === true || v === "on" || v === "true";
@@ -83,7 +84,7 @@ export async function actualizarNotaEnBd(id: string, datos: DatosNota) {
     .select("publicado_at")
     .eq("id", id)
     .maybeSingle();
-  if (!actual) throw new Error("La nota no existe.");
+  if (!actual) throw new ErrorUsuario("La nota no existe.");
   const { error } = await supabaseAdmin
     .from("articulos")
     .update({

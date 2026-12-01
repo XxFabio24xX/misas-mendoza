@@ -85,7 +85,7 @@ function StatCard({
         >
           {label}
         </span>
-        <Icon className="h-4 w-4 text-on-surface-variant/50" />
+        <Icon className="h-4 w-4 text-on-surface-variant" />
       </div>
       <p className={`text-3xl font-bold md:text-4xl ${error ? "text-error" : "text-on-surface"}`}>
         {count}

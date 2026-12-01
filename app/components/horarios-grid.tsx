@@ -78,19 +78,21 @@ export function HorariosGrid({ initialHorarios = [], name = "horarios_json" }: P
                 <tr key={row._key} className="bg-surface-container-low/40">
                   <td className="px-4 py-2">
                     <select
+                      aria-label="Frecuencia"
                       value={row.tipo}
                       onChange={(e) =>
                         updateRow(row._key, { tipo: e.target.value as HorarioRow["tipo"] })
                       }
                       className={INPUT_CLS}
                     >
-                      <option value="semanal">Semanal</option>
-                      <option value="mensual">Mensual Fijo</option>
+                      <option value="semanal">Todas las semanas</option>
+                      <option value="mensual">Un día fijo del mes</option>
                     </select>
                   </td>
                   <td className="px-4 py-2">
                     {row.tipo === "semanal" ? (
                       <select
+                        aria-label="Día de la semana"
                         value={row.dia_semana}
                         onChange={(e) => updateRow(row._key, { dia_semana: Number(e.target.value) })}
                         className={INPUT_CLS}
@@ -108,6 +110,7 @@ export function HorariosGrid({ initialHorarios = [], name = "horarios_json" }: P
                             type="number"
                             min={1}
                             max={31}
+                            aria-label="Día del mes"
                             value={row.dia_mes}
                             onChange={(e) => updateRow(row._key, { dia_mes: Number(e.target.value) })}
                             className={`${INPUT_CLS} w-20`}
@@ -121,7 +124,7 @@ export function HorariosGrid({ initialHorarios = [], name = "horarios_json" }: P
                             onChange={(e) => updateRow(row._key, { reemplaza_dia: e.target.checked })}
                             className="h-3.5 w-3.5 rounded border-outline-variant text-primary"
                           />
-                          Reemplaza las misas del día
+                          Ese día es la única misa
                         </label>
                       </div>
                     )}
@@ -129,6 +132,7 @@ export function HorariosGrid({ initialHorarios = [], name = "horarios_json" }: P
                   <td className="px-4 py-2">
                     <input
                       type="time"
+                      aria-label="Hora"
                       value={row.hora}
                       onChange={(e) => updateRow(row._key, { hora: e.target.value })}
                       className={INPUT_CLS}
@@ -136,6 +140,7 @@ export function HorariosGrid({ initialHorarios = [], name = "horarios_json" }: P
                   </td>
                   <td className="px-4 py-2">
                     <select
+                      aria-label="Temporada"
                       value={row.temporada}
                       onChange={(e) =>
                         updateRow(row._key, { temporada: e.target.value as Temporada })
@@ -196,8 +201,8 @@ export function HorariosGrid({ initialHorarios = [], name = "horarios_json" }: P
                   }
                   className="mt-1 block w-full rounded-lg border border-outline-variant/30 bg-surface-container px-3 py-2 text-sm text-on-surface outline-none focus:border-primary"
                 >
-                  <option value="semanal">Semanal</option>
-                  <option value="mensual">Mensual Fijo</option>
+                  <option value="semanal">Todas las semanas</option>
+                  <option value="mensual">Un día fijo del mes</option>
                 </select>
               </div>
               <div>
@@ -235,7 +240,7 @@ export function HorariosGrid({ initialHorarios = [], name = "horarios_json" }: P
                     onChange={(e) => updateRow(row._key, { reemplaza_dia: e.target.checked })}
                     className="h-3.5 w-3.5 rounded border-outline-variant text-primary"
                   />
-                  Reemplaza las misas normales del día
+                  Ese día es la única misa
                 </label>
               )}
               <div>

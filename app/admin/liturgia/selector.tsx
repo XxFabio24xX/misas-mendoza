@@ -35,7 +35,9 @@ export function SelectorColor({ inicial, colorHoy }: { inicial: Valor; colorHoy:
         return;
       }
       setGuardado(valor);
-      setMensaje({ tipo: "ok", texto: "Guardado. Recargá la página para ver el color nuevo." });
+      // Se aplica ya en esta pestaña (el sitio público lo toma en la próxima visita).
+      document.documentElement.setAttribute("data-liturgia", valor === "auto" ? colorHoy : valor);
+      setMensaje({ tipo: "ok", texto: "Guardado. El sitio ya usa este color." });
       router.refresh();
     });
   }

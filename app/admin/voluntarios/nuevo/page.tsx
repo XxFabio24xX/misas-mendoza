@@ -36,13 +36,14 @@ export default function NuevoVoluntarioPage() {
       <div className="flex items-center gap-3">
         <Link
           href="/admin/voluntarios"
-          className="rounded-lg p-2 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-on-surface"
+          aria-label="Volver a voluntarios"
+          className="rounded-lg p-2.5 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-on-surface"
         >
-          <ArrowLeft className="h-5 w-5" />
+          <ArrowLeft className="h-5 w-5" aria-hidden="true" />
         </Link>
         <div>
           <h1 className="text-xl font-semibold text-on-surface md:text-2xl">
-            Nuevo Voluntario
+            Nuevo voluntario
           </h1>
           <p className="mt-0.5 text-sm text-on-surface-variant">
             Creá un nuevo coordinador y asignále un departamento.
@@ -91,7 +92,7 @@ export default function NuevoVoluntarioPage() {
             htmlFor="password"
             className="text-sm font-medium text-on-surface"
           >
-            Contraseña Temporal
+            Contraseña temporal <span className="font-normal text-on-surface-variant">(mínimo 12 caracteres; la persona la cambia después)</span>
           </label>
           <div className="relative mt-1.5">
             <input
@@ -99,6 +100,7 @@ export default function NuevoVoluntarioPage() {
               name="password"
               type={showPassword ? "text" : "password"}
               required
+              minLength={12}
               autoComplete="new-password"
               placeholder="••••••••"
               className="block w-full rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2.5 pr-10 text-sm text-on-surface outline-none transition-colors placeholder:text-on-surface-variant/50 focus:border-primary"
@@ -106,6 +108,7 @@ export default function NuevoVoluntarioPage() {
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
+              aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
               className="absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant transition-colors hover:text-on-surface"
             >
               {showPassword ? (

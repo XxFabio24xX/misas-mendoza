@@ -14,7 +14,7 @@ App web para horarios de misas, parroquias, capillas y santuarios católicos de 
 - **TypeScript**, **Tailwind CSS v4** (config CSS-first en `app/globals.css`, sin `tailwind.config.js`).
 - **Base de datos**: Supabase — PostgreSQL 17 + PostGIS (distancia geográfica), Auth (email/password), Storage (fotos de capillas, bucket `imagenes_capillas`).
 - **Mapa**: `react-leaflet` / Leaflet.js — siempre `dynamic import` con `{ ssr: false }` (Leaflet toca `window` en el import top-level y rompe el build en SSR si no).
-- **Testing**: Vitest — tests de lógica pura en `lib/*.test.ts` (`date-dmy`, `fecha-mendoza`, `paginar`, `capilla-campos`, `eventos-tipos`, `ics`, `misas-utils`, `tiempo-liturgico`, `agenda-liturgica`, `markdown`).
+- **Testing**: Vitest — tests de lógica pura en `lib/*.test.ts` (`date-dmy`, `fecha-mendoza`, `paginar`, `capilla-campos`, `markdown-edicion`, `eventos-tipos`, `ics`, `misas-utils`, `tiempo-liturgico`, `agenda-liturgica`, `markdown`).
 - **CI**: GitHub Actions, `.github/workflows/ci.yml` — corre lint + tests + build en cada push (job `verify`).
 - **Hosting**: Vercel (plan gratuito).
 - Otras libs: `date-fns` (+ locale `es`), `browser-image-compression`.
@@ -70,6 +70,7 @@ lib/
 ├── noticias.ts / noticias-server.ts    # Secciones y tipos del diario / validación y escritura de notas (server-only)
 ├── agenda-liturgica.ts                 # Avisos del calendario (corona de Adviento, Inmaculada…) que aparecen solos en Noticias
 ├── markdown.ts                         # Parser Markdown mínimo y seguro para el cuerpo de las notas (sin HTML crudo)
+├── markdown-edicion.ts                 # aplicarFormato(): botones de formato del editor de notas (negrita, subtítulo, lista…)
 ├── imagenes.ts                         # imagenPropia(): solo imágenes de nuestro Supabase
 ├── fecha-mendoza.ts                    # mendozaAIso / isoAPartesMendoza: fechas de eventos en hora de Mendoza (el servidor corre en UTC)
 ├── acciones.ts                         # ejecutar() / ErrorUsuario: Server Actions que devuelven { error } en español (server-only)

@@ -48,6 +48,8 @@ export default function EditarEventoPage() {
   const [departamento, setDepartamento] = useState("");
   const [lugarId, setLugarId] = useState("");
   const [esEditor, setEsEditor] = useState(false);
+  // Editor y admin de departamento solo operan en el suyo: el campo queda fijo.
+  const [deptoFijo, setDeptoFijo] = useState<string | null>(null);
   const [hayCambios, setHayCambios] = useState(false);
 
   const marcarCambio = () => {
@@ -59,10 +61,12 @@ export default function EditarEventoPage() {
       if (!user) return;
       const { data } = await supabase
         .from("perfiles")
-        .select("rol")
+        .select("rol, departamento_asignado")
         .eq("id", user.id)
         .single();
       setEsEditor(data?.rol === "editor");
+      const fijo = data && data.rol !== "super_admin" ? (data.departamento_asignado as string | null) : null;
+      setDeptoFijo(fijo);
     });
   }, []);
 
@@ -76,7 +80,7 @@ export default function EditarEventoPage() {
     }
     const [evRes, lugRes] = await Promise.all([
       supabase.from("eventos").select("*, lugares(nombre)").eq("id", id).maybeSingle(),
-      supabase.from("lugares").select("id,nombre,departamento").order("nombre"),
+      supabase.from("lugares").select("id,nombre,departamento").eq("activo", true).order("nombre"),
     ]);
     if (evRes.error) setError(evRes.error.message);
     else if (evRes.data) {
@@ -175,11 +179,11 @@ export default function EditarEventoPage() {
   return (
     <div className="mx-auto max-w-2xl">
       <Breadcrumb items={[
-        { label: "Eventos", href: "/admin/eventos" },
+        { label: "Agenda", href: "/admin/eventos" },
         { label: evento?.titulo ?? "Editar" },
       ]} />
       <div>
-        <h1 className="text-xl font-semibold text-on-surface md:text-2xl">Editar Evento</h1>
+        <h1 className="text-xl font-semibold text-on-surface md:text-2xl">Editar actividad</h1>
         <p className="mt-0.5 text-sm text-on-surface-variant">Modificá los datos del evento.</p>
       </div>
 
@@ -220,8 +224,11 @@ export default function EditarEventoPage() {
               className="mt-1.5 block w-full appearance-none rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2.5 pr-8 text-sm text-on-surface outline-none transition-colors focus:border-primary"
             >
               <option value="" disabled>Seleccioná...</option>
-              {DEPARTAMENTOS.map((d) => (<option key={d} value={d}>{d}</option>))}
+              {(deptoFijo ? [deptoFijo] : DEPARTAMENTOS).map((d) => (<option key={d} value={d}>{d}</option>))}
             </select>
+              {deptoFijo && (
+                <p className="mt-1 text-xs text-on-surface-variant">Tu cuenta opera en {deptoFijo}.</p>
+              )}
           </div>
 
           <div>
@@ -251,14 +258,14 @@ export default function EditarEventoPage() {
           </div>
 
           <div>
-            <label htmlFor="fecha_inicio_date" className="text-sm font-medium text-on-surface">Fecha de Inicio</label>
+            <label htmlFor="fecha_inicio_date" className="text-sm font-medium text-on-surface">Fecha de inicio</label>
             <DateInputDMY id="fecha_inicio_date" name="fecha_inicio_date" required defaultValueISO={toDateValue(evento?.fecha_inicio ?? "")}
               className="mt-1.5 block w-full rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2.5 text-sm text-on-surface outline-none transition-colors focus:border-primary"
             />
           </div>
 
           <div>
-            <label htmlFor="fecha_inicio_time" className="text-sm font-medium text-on-surface">Hora de Inicio</label>
+            <label htmlFor="fecha_inicio_time" className="text-sm font-medium text-on-surface">Hora de inicio</label>
             <select id="fecha_inicio_time" name="fecha_inicio_time" required defaultValue={roundToNearest15(toTimeValue(evento?.fecha_inicio ?? ""))}
               onChange={marcarCambio}
               className="mt-1.5 block w-full appearance-none rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2.5 pr-8 text-sm text-on-surface outline-none transition-colors focus:border-primary"
@@ -271,14 +278,14 @@ export default function EditarEventoPage() {
           </div>
 
           <div>
-            <label htmlFor="fecha_fin_date" className="text-sm font-medium text-on-surface">Fecha de Fin <span className="text-on-surface-variant font-normal">(opcional)</span></label>
+            <label htmlFor="fecha_fin_date" className="text-sm font-medium text-on-surface">Fecha de fin <span className="text-on-surface-variant font-normal">(opcional)</span></label>
             <DateInputDMY id="fecha_fin_date" name="fecha_fin_date" defaultValueISO={toDateValue(evento?.fecha_fin ?? "")}
               className="mt-1.5 block w-full rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2.5 text-sm text-on-surface outline-none transition-colors focus:border-primary"
             />
           </div>
 
           <div>
-            <label htmlFor="fecha_fin_time" className="text-sm font-medium text-on-surface">Hora de Fin <span className="text-on-surface-variant font-normal">(opcional)</span></label>
+            <label htmlFor="fecha_fin_time" className="text-sm font-medium text-on-surface">Hora de fin <span className="text-on-surface-variant font-normal">(opcional)</span></label>
             <select id="fecha_fin_time" name="fecha_fin_time" defaultValue={horaFin(evento?.fecha_fin ?? "")}
               onChange={marcarCambio}
               className="mt-1.5 block w-full appearance-none rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2.5 pr-8 text-sm text-on-surface outline-none transition-colors focus:border-primary"
@@ -332,7 +339,7 @@ export default function EditarEventoPage() {
             {isPending ? (
               <><Loader2 className="h-4 w-4 animate-spin" /> Guardando...</>
             ) : (
-              "Guardar Cambios"
+              "Guardar cambios"
             )}
           </button>
         </div>
