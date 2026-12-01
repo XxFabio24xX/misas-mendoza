@@ -73,7 +73,7 @@ lib/
 ├── imagenes.ts                         # imagenPropia(): solo imágenes de nuestro Supabase
 ├── eventos-tipos.ts, departamentos.ts, date-dmy.ts, ics.ts
 └── *.test.ts
-supabase/migrations/                 # Historial numerado 001–029. Ver advertencia — no es 100% fiel a la BD viva.
+supabase/migrations/                 # Historial numerado 001–030. Ver advertencia — no es 100% fiel a la BD viva.
 proxy.ts                             # Gate de sesión server-side para /admin/* (Next 16 "Proxy", ex-middleware)
 ```
 
@@ -100,7 +100,7 @@ Los nombres de rol en la BD son `super_admin` / `admin_departamento` / `editor` 
 
 - **`articulos`** — notas del diario (migración 029). `slug` (auto por trigger `set_articulo_slug`), `titulo`, `bajada`, `cuerpo` (Markdown), `seccion` (`noticia`/`reflexion`/`liturgia`, CHECK), `imagen_url` (bucket `imagenes_capillas`, prefijo `noticias/`), `autor`, `fuente_url`, `departamento` (NULL = toda la arquidiócesis, solo super_admin), `destacado`, `publicado`, `publicado_at` (se fija al publicar por primera vez), `creado_por`. La RLS pública solo deja leer lo publicado; el panel lee borradores con `supabaseAdmin`.
 
-RLS habilitada en las 8 tablas. `perfiles` solo tiene policies de `SELECT` (propio perfil, o todos si `is_super_admin()`, angostado a rol `authenticated` desde la migración 024) — todo INSERT/UPDATE/DELETE de perfiles pasa exclusivamente por Server Actions con `supabaseAdmin`.
+RLS habilitada en las 8 tablas. La policy de `SELECT` de `lugares` deja leer también las filas con `activo = false` (verificado con el cliente anon): **toda consulta pública a `lugares` tiene que filtrar `.eq("activo", true)`** (las RPC `get_lugares_cercanos`/`get_lugares` ya lo hacen). `perfiles` solo tiene policies de `SELECT` (propio perfil, o todos si `is_super_admin()`, angostado a rol `authenticated` desde la migración 024) — todo INSERT/UPDATE/DELETE de perfiles pasa exclusivamente por Server Actions con `supabaseAdmin`.
 
 ## RPCs de Supabase (verificado vía `pg_proc`)
 
@@ -111,7 +111,7 @@ RLS habilitada en las 8 tablas. `perfiles` solo tiene policies de `SELECT` (prop
 - `is_super_admin()` — función `SECURITY DEFINER` en `public` (no en `auth`). Existe para evitar recursión infinita de RLS en policies de `perfiles`. Si necesitás otro chequeo de rol dentro de una policy de la misma tabla, agregalo como función `SECURITY DEFINER`, no como subquery directa.
 - No existe ningún RPC de tipo "get_lugar_detalle" — el detalle de capilla se resuelve con un `select()` directo contra `lugares`/`horarios` desde el Server Component.
 
-## Migraciones aplicadas (001–029)
+## Migraciones aplicadas (001–030)
 
 | # | Propósito |
 |---|---|
@@ -144,6 +144,7 @@ RLS habilitada en las 8 tablas. `perfiles` solo tiene policies de `SELECT` (prop
 | 027 | Datos de contacto (teléfono, email, secretaría) y un horario tomados de las fichas de la Arquidiócesis. Aplicada vía script con service role; no figura en el historial de Supabase |
 | 028 | Tabla `ajustes_sitio` (color litúrgico forzado desde el panel). Aplicada a mano en el SQL Editor de Supabase |
 | 029 | Tabla `articulos` (notas del diario en /noticias) + trigger de slug. Aplicada a mano en el SQL Editor |
+| 030 | Parroquias y capillas faltantes del Gran Mendoza según el directorio de la Arquidiócesis: 22 visibles + 40 ocultas (`activo = false`, ubicación aproximada, para que un voluntario las complete). Corrige Espíritu Santo / San Arnoldo Janssen (Godoy Cruz). Aplicada vía script con service role |
 
 ## Convenciones obligatorias
 
@@ -174,7 +175,7 @@ Ningún archivo `"use client"` debe importar `supabase-admin` — rompería el b
 
 **Color litúrgico** — la familia `--color-primary-*` (y `--color-marcador`, para los marcadores del mapa) cambia según el atributo `data-liturgia` de `<html>`: `verde` (Tiempo Ordinario, la paleta base), `morado`, `rosa`, `rojo` y `blanco` (que se ve dorado). Lo fija un script inline en `app/layout.tsx` con el calendario de `lib/tiempo-liturgico.ts` (en el navegador, no en el servidor, porque las páginas públicas salen de caché), salvo que un super_admin lo fuerce desde `/admin/liturgia`. Ningún componente nuevo debe hardcodear el verde: usar `primary` (o `marcador` donde el fondo es siempre claro, como el popup de Leaflet). Las paletas nuevas o ajustadas tienen que mantener contraste ≥ 4.5:1 en light y dark. Manifest, og:image y el badge de Cáritas quedan verdes a propósito: son la marca.
 
-**Migraciones SQL** — usar el prefijo numérico siguiente en `supabase/migrations/` (van por 029). Escribirlas de forma idempotente cuando se pueda (`ADD COLUMN IF NOT EXISTS`, `DROP POLICY IF EXISTS`). Aplicar contra la BD real vía MCP de Supabase, no solo dejarlas en el repo — **el repo y la BD viva ya se desincronizaron una vez** (ver advertencia).
+**Migraciones SQL** — usar el prefijo numérico siguiente en `supabase/migrations/` (van por 030). Escribirlas de forma idempotente cuando se pueda (`ADD COLUMN IF NOT EXISTS`, `DROP POLICY IF EXISTS`). Aplicar contra la BD real vía MCP de Supabase, no solo dejarlas en el repo — **el repo y la BD viva ya se desincronizaron una vez** (ver advertencia).
 
 **`proxy.ts`** — único gate de sesión real para `/admin/*`. Nunca crear `middleware.ts` en paralelo (no es una convención válida en Next 16, sería un archivo muerto).
 
@@ -233,11 +234,11 @@ Son genéricos y no conocen las particularidades de este repo. Cuando se invoque
 ## Lo que NO tocar sin mostrar el SQL/diff primero
 
 - **RLS policies** — no reescribir por intuición. Antes de tocar una policy, consultar `pg_policies` vía MCP para ver el estado real (el repo puede no coincidir con la BD viva) y mostrar el SQL al usuario antes de aplicarlo.
-- **Migraciones ya aplicadas** (001–029) — no editarlas retroactivamente; agregar una nueva con el número siguiente.
+- **Migraciones ya aplicadas** (001–030) — no editarlas retroactivamente; agregar una nueva con el número siguiente.
 - **`proxy.ts`** — es la única capa de gate de sesión real para `/admin/*`. No crear `middleware.ts` en paralelo.
 - **Tokens de diseño** (`app/globals.css`, `pantallas/DESIGN.md`, `pantallas/DESIGNdark.md`) — paleta "Warm Organic" sage green, no introducir colores fuera de las variables `--color-*` existentes.
 - **`SUPABASE_SERVICE_ROLE_KEY`** — solo en `lib/supabase-admin.ts`. Si algo parece necesitar la service role desde el cliente, la solución es una Server Action, no exponer la key.
 
 ## Advertencia: el repo y la base de datos viva pueden diverger
 
-El schema base (`lugares`, `horarios`, `eventos` y sus enums) nunca quedó capturado en una migración — se creó a mano en algún momento. Las RLS policies también se editaron directo en producción más de una vez sin dejar migración. **Antes de asumir que una policy, trigger, o columna existe tal como dice un archivo de `supabase/migrations/`, verificarlo contra la BD real vía MCP** (`SELECT ... FROM pg_policies`, `pg_trigger`, `information_schema.columns`, `pg_proc`). Confirmado además: no existe ningún trigger sobre `auth.users` en la base viva a menos que se haya aplicado la migración 014 — cualquier alta de usuario debe crear su fila en `perfiles` explícitamente desde el código, no asumir que se autogenera.
+El schema base (`lugares`, `horarios`, `eventos` y sus enums) nunca quedó capturado en una migración — se creó a mano en algún momento. Las RLS policies también se editaron directo en producción más de una vez sin dejar migración. **Antes de asumir que una policy, trigger, o columna existe tal como dice un archivo de `supabase/migrations/`, verificarlo contra la BD real vía MCP** (`SELECT ... FROM pg_policies`, `pg_trigger`, `information_schema.columns`, `pg_proc`). Confirmado además: no existe ningún trigger sobre `auth.users` en la base viva a menos que se haya aplicado la migración 014 — cualquier alta de usuario debe crear su fila en `perfiles` explícitamente desde el código, no asumir que se autogenera. Otro caso confirmado: en la base viva, un `UPDATE` de `lugares` que cambia solo `lat`/`lng` no tiene efecto (se recalculan desde `coordenadas`); hay que actualizar también `coordenadas` (`ST_SetSRID(ST_MakePoint(lng, lat), 4326)::geography`), como hacen las RPC `crear_lugar`/`actualizar_lugar`.

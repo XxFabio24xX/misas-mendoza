@@ -18,6 +18,7 @@ type Lugar = {
   email?: string;
   created_at: string;
   temporada_actual?: string | null;
+  activo?: boolean;
   estado_verificacion?: "sin_verificar" | "en_revision" | "verificada";
 };
 
@@ -29,6 +30,19 @@ const ESTADO_VERIF_META: Record<
   en_revision: { color: "bg-[var(--color-season-summer-text)]", label: "En revisión" },
   verificada: { color: "bg-primary", label: "Datos verificados" },
 };
+
+// Cargada sin ubicación precisa (migración 030) o desactivada a mano: no se ve
+// en el sitio hasta que alguien revise el pin, cargue horarios y la active.
+function EtiquetaOculta() {
+  return (
+    <span
+      className="shrink-0 rounded-full bg-surface-container-highest px-2 py-0.5 text-[11px] font-medium text-on-surface-variant"
+      title="No se muestra en el sitio. Revisá la ubicación y los horarios, y activala desde Editar."
+    >
+      Oculta
+    </span>
+  );
+}
 
 type Horario = {
   id: string;
@@ -314,6 +328,7 @@ export function CapillasList({
                         className={`h-2 w-2 shrink-0 rounded-full ${ESTADO_VERIF_META[l.estado_verificacion ?? "sin_verificar"].color}`}
                         title={ESTADO_VERIF_META[l.estado_verificacion ?? "sin_verificar"].label}
                       />
+                      {l.activo === false && <EtiquetaOculta />}
                     </div>
                       <div className="flex shrink-0 gap-1">
                         <Link
@@ -398,6 +413,7 @@ export function CapillasList({
                             className={`h-2 w-2 shrink-0 rounded-full ${ESTADO_VERIF_META[l.estado_verificacion ?? "sin_verificar"].color}`}
                             title={ESTADO_VERIF_META[l.estado_verificacion ?? "sin_verificar"].label}
                           />
+                          {l.activo === false && <EtiquetaOculta />}
                         </div>
                       </td>
                       <td className="px-4 py-3 text-on-surface-variant">{l.departamento}</td>
