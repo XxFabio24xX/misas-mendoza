@@ -73,7 +73,8 @@ lib/
 ├── imagenes.ts                         # imagenPropia(): solo imágenes de nuestro Supabase
 ├── eventos-tipos.ts, departamentos.ts, date-dmy.ts, ics.ts
 └── *.test.ts
-supabase/migrations/                 # Historial numerado 001–031. Ver advertencia — no es 100% fiel a la BD viva.
+scripts/catholic-mass-times/        # Bot que lee la app Catholic Mass Times (BlueStacks + adb) y carga horarios — ver su README
+supabase/migrations/                 # Historial numerado 001–032. Ver advertencia — no es 100% fiel a la BD viva.
 proxy.ts                             # Gate de sesión server-side para /admin/* (Next 16 "Proxy", ex-middleware)
 ```
 
@@ -111,7 +112,7 @@ RLS habilitada en las 8 tablas. La policy de `SELECT` de `lugares` deja leer tam
 - `is_super_admin()` — función `SECURITY DEFINER` en `public` (no en `auth`). Existe para evitar recursión infinita de RLS en policies de `perfiles`. Si necesitás otro chequeo de rol dentro de una policy de la misma tabla, agregalo como función `SECURITY DEFINER`, no como subquery directa.
 - No existe ningún RPC de tipo "get_lugar_detalle" — el detalle de capilla se resuelve con un `select()` directo contra `lugares`/`horarios` desde el Server Component.
 
-## Migraciones aplicadas (001–031)
+## Migraciones aplicadas (001–032)
 
 | # | Propósito |
 |---|---|
@@ -146,6 +147,7 @@ RLS habilitada en las 8 tablas. La policy de `SELECT` de `lugares` deja leer tam
 | 029 | Tabla `articulos` (notas del diario en /noticias) + trigger de slug. Aplicada a mano en el SQL Editor |
 | 030 | Parroquias y capillas faltantes del Gran Mendoza según el directorio de la Arquidiócesis: 22 visibles + 40 ocultas (`activo = false`, ubicación aproximada, para que un voluntario las complete). Corrige Espíritu Santo / San Arnoldo Janssen (Godoy Cruz). Aplicada vía script con service role |
 | 031 | Horarios de misa de fuente oficial (búsqueda web) para 4 lugares de la 030; los datos dudosos de otros 7 quedan en `notas_horarios` para confirmar. Aplicada vía script con service role |
+| 032 | Horarios de la app Catholic Mass Times (confirmados desde 2025, con autorización): completa 32 lugares sin horarios, reemplaza 35 sin verificar (los anteriores quedan en `notas_horarios`) y agrega 17 iglesias (8 visibles). Generada y aplicada por `scripts/catholic-mass-times/cargar.mjs` |
 
 ## Convenciones obligatorias
 
@@ -176,7 +178,7 @@ Ningún archivo `"use client"` debe importar `supabase-admin` — rompería el b
 
 **Color litúrgico** — la familia `--color-primary-*` (y `--color-marcador`, para los marcadores del mapa) cambia según el atributo `data-liturgia` de `<html>`: `verde` (Tiempo Ordinario, la paleta base), `morado`, `rosa`, `rojo` y `blanco` (que se ve dorado). Lo fija un script inline en `app/layout.tsx` con el calendario de `lib/tiempo-liturgico.ts` (en el navegador, no en el servidor, porque las páginas públicas salen de caché), salvo que un super_admin lo fuerce desde `/admin/liturgia`. Ningún componente nuevo debe hardcodear el verde: usar `primary` (o `marcador` donde el fondo es siempre claro, como el popup de Leaflet). Las paletas nuevas o ajustadas tienen que mantener contraste ≥ 4.5:1 en light y dark. Manifest, og:image y el badge de Cáritas quedan verdes a propósito: son la marca.
 
-**Migraciones SQL** — usar el prefijo numérico siguiente en `supabase/migrations/` (van por 031). Escribirlas de forma idempotente cuando se pueda (`ADD COLUMN IF NOT EXISTS`, `DROP POLICY IF EXISTS`). Aplicar contra la BD real vía MCP de Supabase, no solo dejarlas en el repo — **el repo y la BD viva ya se desincronizaron una vez** (ver advertencia).
+**Migraciones SQL** — usar el prefijo numérico siguiente en `supabase/migrations/` (van por 032). Escribirlas de forma idempotente cuando se pueda (`ADD COLUMN IF NOT EXISTS`, `DROP POLICY IF EXISTS`). Aplicar contra la BD real vía MCP de Supabase, no solo dejarlas en el repo — **el repo y la BD viva ya se desincronizaron una vez** (ver advertencia).
 
 **`proxy.ts`** — único gate de sesión real para `/admin/*`. Nunca crear `middleware.ts` en paralelo (no es una convención válida en Next 16, sería un archivo muerto).
 
@@ -235,7 +237,7 @@ Son genéricos y no conocen las particularidades de este repo. Cuando se invoque
 ## Lo que NO tocar sin mostrar el SQL/diff primero
 
 - **RLS policies** — no reescribir por intuición. Antes de tocar una policy, consultar `pg_policies` vía MCP para ver el estado real (el repo puede no coincidir con la BD viva) y mostrar el SQL al usuario antes de aplicarlo.
-- **Migraciones ya aplicadas** (001–031) — no editarlas retroactivamente; agregar una nueva con el número siguiente.
+- **Migraciones ya aplicadas** (001–032) — no editarlas retroactivamente; agregar una nueva con el número siguiente.
 - **`proxy.ts`** — es la única capa de gate de sesión real para `/admin/*`. No crear `middleware.ts` en paralelo.
 - **Tokens de diseño** (`app/globals.css`, `pantallas/DESIGN.md`, `pantallas/DESIGNdark.md`) — paleta "Warm Organic" sage green, no introducir colores fuera de las variables `--color-*` existentes.
 - **`SUPABASE_SERVICE_ROLE_KEY`** — solo en `lib/supabase-admin.ts`. Si algo parece necesitar la service role desde el cliente, la solución es una Server Action, no exponer la key.

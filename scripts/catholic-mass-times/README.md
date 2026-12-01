@@ -13,11 +13,14 @@ Sus responsables autorizaron a Misas Mendoza a usar sus datos. La app no tiene v
    - **nuevos**: la app los tiene y nosotros no.
    - **iguales**: los horarios coinciden.
    - **sin datos**: la app no trae horarios que se puedan leer.
-3. **`cargar.mjs`**: carga solo la categoría *completar*. Toma los lugares confirmados en la app en los últimos 12 meses y con texto sin ambigüedades. **Nunca pisa horarios existentes.** Deja una nota interna con la fuente y la fecha de confirmación. Sin `--aplicar` solo muestra lo que haría y genera el SQL, que se puede guardar como migración.
+3. **`cargar.mjs`**: por defecto carga solo la categoría *completar*. Con opciones, también los *distintos* (`--reemplazar`) y los *nuevos* (`--nuevos`). Toma lo confirmado en la app desde `--desde` y solo los horarios semanales que el parser entendió; las líneas dudosas van a la nota interna. Sin `--aplicar` solo muestra lo que haría y genera el SQL, que se puede guardar como migración.
 
-Los *distintos* y los *nuevos* no se cargan solos:
-- **distintos**: los revisa un voluntario, porque puede estar desactualizada la app o nosotros.
-- **nuevos**: necesitan una ubicación precisa en el mapa para darlos de alta.
+Reglas de seguridad:
+- **Los lugares verificados por un voluntario nunca se tocan.**
+- **Un *distinto* con líneas dudosas no se reemplaza**: los horarios de la app quedarían incompletos.
+- **Al reemplazar**, primero se insertan los horarios nuevos y recién después se borran los anteriores, que quedan copiados en la nota interna.
+- **Lo que viene de la app queda "sin verificar"**, con la fuente y la fecha de confirmación en la nota.
+- **Los *nuevos* se dan de alta visibles solo si el templo aparece en el mapa o la dirección es exacta**; si no, quedan ocultos. Se descartan los que caen a menos de 150 m de uno nuestro.
 
 ## Requisitos
 
@@ -41,8 +44,17 @@ node scripts/catholic-mass-times/recorrer.mjs --lugar "San Rafael, Mendoza" --ma
 node --env-file=.env.local scripts/catholic-mass-times/analizar.mjs
 
 # 3. Ver qué cargaría (no escribe nada) y, si está bien, aplicarlo
-node --env-file=.env.local scripts/catholic-mass-times/cargar.mjs
-node --env-file=.env.local scripts/catholic-mass-times/cargar.mjs --aplicar
+node --env-file=.env.local scripts/catholic-mass-times/cargar.mjs --desde 2025-01-01 --reemplazar --nuevos
+node --env-file=.env.local scripts/catholic-mass-times/cargar.mjs --desde 2025-01-01 --reemplazar --nuevos --aplicar
+
+# Opciones de cargar.mjs:
+#   --desde AAAA-MM-DD  solo lo confirmado en la app desde esa fecha
+#   --reemplazar        reemplaza horarios de lugares sin verificar que difieren (nunca los verificados;
+#                       si la app tiene líneas dudosas, no reemplaza). Los anteriores quedan en la nota.
+#   --nuevos            da de alta las iglesias que no tenemos: visibles si la ubicación es precisa,
+#                       ocultas si es aproximada; descarta las que están a <150 m de una nuestra
+#   --excluir "A;B"     nombres que no se tocan
+#   --sql ruta.sql      SQL equivalente, para dejarlo como migración
 ```
 
 Para repetirlo, por ejemplo una vez por mes: borrá `datos/recorrido.json`, o usá otra `--salida`, y volvé a correr los tres pasos. El informe muestra qué cambió respecto de nuestra base.
