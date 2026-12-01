@@ -5,6 +5,15 @@ import { createServerSupabaseClient } from "@/lib/supabase-server";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * Ids de capillas con al menos un horario, a partir de un conteo por capilla
+ * (lugares + horarios(count)). Antes se traían todas las filas de horarios y la
+ * consulta se cortaba en 1000, marcando capillas como "sin horarios" por error.
+ */
+function conHorarios(filas: { id: string; horarios: { count: number }[] }[] | null): Set<string> {
+  return new Set((filas ?? []).filter((l) => (l.horarios[0]?.count ?? 0) > 0).map((l) => l.id));
+}
+
 type Lugar = {
   id: string;
   nombre: string;
@@ -114,7 +123,7 @@ export default async function AdminDashboard() {
           .select("id, nombre, departamento, slug, activo")
           .eq("activo", true)
           .order("nombre"),
-        supabase.from("horarios").select("lugar_id"),
+        supabase.from("lugares").select("id, horarios(count)").eq("activo", true),
         supabase
           .from("eventos")
           .select("*", { count: "exact", head: true })
@@ -136,7 +145,7 @@ export default async function AdminDashboard() {
       ]);
 
     lugares = (lugaresRes.data ?? []) as Lugar[];
-    lugarIdsConHorarios = new Set((horariosRes.data ?? []).map((h) => h.lugar_id));
+    lugarIdsConHorarios = conHorarios(horariosRes.data);
     totalEventos = eventosRes.count ?? 0;
     totalVoluntarios = voluntariosRes.count ?? 0;
     totalSolicitudes = totalSolicitudesRes.count ?? 0;
@@ -151,7 +160,7 @@ export default async function AdminDashboard() {
           .eq("activo", true)
           .eq("departamento", departamento)
           .order("nombre"),
-        supabase.from("horarios").select("lugar_id"),
+        supabase.from("lugares").select("id, horarios(count)").eq("activo", true),
         supabase
           .from("eventos")
           .select("*", { count: "exact", head: true })
@@ -170,7 +179,7 @@ export default async function AdminDashboard() {
       ]);
 
     lugares = (lugaresRes.data ?? []) as Lugar[];
-    lugarIdsConHorarios = new Set((horariosRes.data ?? []).map((h) => h.lugar_id));
+    lugarIdsConHorarios = conHorarios(horariosRes.data);
     totalEventos = eventosRes.count ?? 0;
     totalSolicitudes = totalSolicitudesRes.count ?? 0;
     solicitudes = (solicitudesRes.data ?? []) as unknown as Solicitud[];
@@ -183,7 +192,7 @@ export default async function AdminDashboard() {
         .eq("activo", true)
         .eq("departamento", departamento)
         .order("nombre"),
-      supabase.from("horarios").select("lugar_id"),
+      supabase.from("lugares").select("id, horarios(count)").eq("activo", true),
       supabase
         .from("eventos")
         .select("*", { count: "exact", head: true })
@@ -198,7 +207,7 @@ export default async function AdminDashboard() {
     ]);
 
     lugares = (lugaresRes.data ?? []) as Lugar[];
-    lugarIdsConHorarios = new Set((horariosRes.data ?? []).map((h) => h.lugar_id));
+    lugarIdsConHorarios = conHorarios(horariosRes.data);
     totalEventos = eventosRes.count ?? 0;
     solicitudes = (misSolicitudesRes.data ?? []) as unknown as Solicitud[];
   }

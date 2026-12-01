@@ -34,6 +34,7 @@ type HorarioPropuesto = {
   hora?: string | null;
   temporada?: string | null;
   reemplaza_dia?: boolean | null;
+  tipo_actividad?: string | null;
   observacion?: string | null;
 };
 
@@ -53,7 +54,12 @@ function HorarioRow({ h }: { h: HorarioPropuesto }) {
   return (
     <li className="flex flex-col gap-1 px-3 py-2">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <span className="text-sm text-on-surface">{diaLabel(h)}</span>
+        <span className="text-sm text-on-surface">
+          {diaLabel(h)}
+          {h.tipo_actividad && h.tipo_actividad !== "Misa" && (
+            <span className="text-on-surface-variant"> · {h.tipo_actividad}</span>
+          )}
+        </span>
         <div className="flex items-center gap-1.5">
           <span className="text-sm tabular-nums text-on-surface-variant">
             {texto(h.hora)?.slice(0, 5) ?? "—"} hs
@@ -184,15 +190,23 @@ const ACCION_LABELS: Record<string, string> = {
 function DetalleHorarioSuelto({ datos }: { datos: Record<string, unknown> }) {
   const accion = texto(datos.accion);
   const horarioId = texto(datos.horario_id);
+  // Copia legible guardada al proponer; las solicitudes viejas solo traen el id.
+  const previo = datos.horario_previo ? (
+    <HorariosPropuestos horarios={[datos.horario_previo]} />
+  ) : horarioId ? (
+    <span className="text-xs text-on-surface-variant">
+      Propuesta anterior al cambio: no guardó una copia del horario.
+    </span>
+  ) : (
+    "—"
+  );
 
   return (
     <dl className="space-y-4">
       <Campo label="Acción">{accion ? (ACCION_LABELS[accion] ?? accion) : "—"}</Campo>
 
       {accion === "eliminar" && (
-        <Campo label="Horario a eliminar">
-          {horarioId ? <span className="font-mono text-xs">{horarioId}</span> : "—"}
-        </Campo>
+        <Campo label="Horario a eliminar">{previo}</Campo>
       )}
 
       {accion === "agregar" && (
@@ -208,9 +222,7 @@ function DetalleHorarioSuelto({ datos }: { datos: Record<string, unknown> }) {
 
       {accion === "editar" && (
         <>
-          <Campo label="Horario a editar">
-            {horarioId ? <span className="font-mono text-xs">{horarioId}</span> : "—"}
-          </Campo>
+          <Campo label="Horario actual">{previo}</Campo>
           <div>
             <dt className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
               Nuevos valores

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { List } from "lucide-react";
 import { supabasePublic } from "@/lib/supabase-public";
+import { traerTodas } from "@/lib/paginar";
 import GlobalMapWrapper from "@/app/components/global-map-wrapper";
 import { MapFiltrosPanel } from "@/app/components/map-filtros-panel";
 import type { LugarMapa } from "@/app/components/global-map";
@@ -43,15 +44,20 @@ export default async function MapaPage({
   // ids ya cargados, para poder filtrar por día/horario con lugarPasaFiltro.
   let horariosPorLugar = new Map<string, HorarioBase[]>();
   if (lugaresBase.length > 0) {
-    const { data: horariosData } = await supabasePublic
-      .from("horarios")
-      .select("id, lugar_id, dia_semana, dia_mes, hora, temporada, reemplaza_dia")
-      // "Próxima misa": las celebraciones de la Palabra no cuentan.
-      .eq("tipo_actividad", "Misa")
-      .in(
-        "lugar_id",
-        lugaresBase.map((l) => l.id),
-      );
+    // Por páginas: una sola consulta se corta en 1000 filas y hay ~750 misas.
+    const { data: horariosData } = await traerTodas((desde, hasta) =>
+      supabasePublic
+        .from("horarios")
+        .select("id, lugar_id, dia_semana, dia_mes, hora, temporada, reemplaza_dia")
+        // "Próxima misa": las celebraciones de la Palabra no cuentan.
+        .eq("tipo_actividad", "Misa")
+        .in(
+          "lugar_id",
+          lugaresBase.map((l) => l.id),
+        )
+        .order("id")
+        .range(desde, hasta),
+    );
     horariosPorLugar = new Map();
     for (const h of (horariosData ?? []) as HorarioRow[]) {
       if (!horariosPorLugar.has(h.lugar_id)) horariosPorLugar.set(h.lugar_id, []);

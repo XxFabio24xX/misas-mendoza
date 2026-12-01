@@ -14,7 +14,7 @@ App web para horarios de misas, parroquias, capillas y santuarios católicos de 
 - **TypeScript**, **Tailwind CSS v4** (config CSS-first en `app/globals.css`, sin `tailwind.config.js`).
 - **Base de datos**: Supabase — PostgreSQL 17 + PostGIS (distancia geográfica), Auth (email/password), Storage (fotos de capillas, bucket `imagenes_capillas`).
 - **Mapa**: `react-leaflet` / Leaflet.js — siempre `dynamic import` con `{ ssr: false }` (Leaflet toca `window` en el import top-level y rompe el build en SSR si no).
-- **Testing**: Vitest — tests de lógica pura en `lib/*.test.ts` (`date-dmy`, `eventos-tipos`, `ics`, `misas-utils`, `tiempo-liturgico`, `agenda-liturgica`, `markdown`).
+- **Testing**: Vitest — tests de lógica pura en `lib/*.test.ts` (`date-dmy`, `fecha-mendoza`, `paginar`, `eventos-tipos`, `ics`, `misas-utils`, `tiempo-liturgico`, `agenda-liturgica`, `markdown`).
 - **CI**: GitHub Actions, `.github/workflows/ci.yml` — corre lint + tests + build en cada push (job `verify`).
 - **Hosting**: Vercel (plan gratuito).
 - Otras libs: `date-fns` (+ locale `es`), `browser-image-compression`.
@@ -71,6 +71,8 @@ lib/
 ├── agenda-liturgica.ts                 # Avisos del calendario (corona de Adviento, Inmaculada…) que aparecen solos en Noticias
 ├── markdown.ts                         # Parser Markdown mínimo y seguro para el cuerpo de las notas (sin HTML crudo)
 ├── imagenes.ts                         # imagenPropia(): solo imágenes de nuestro Supabase
+├── fecha-mendoza.ts                    # mendozaAIso / isoAPartesMendoza: fechas de eventos en hora de Mendoza (el servidor corre en UTC)
+├── paginar.ts                          # traerTodas(): consultas por páginas (PostgREST corta en 1000 filas)
 ├── eventos-tipos.ts, departamentos.ts, date-dmy.ts, ics.ts
 └── *.test.ts
 scripts/catholic-mass-times/        # Bot que lee la app Catholic Mass Times (BlueStacks + adb) y carga horarios — ver su README
@@ -92,7 +94,7 @@ Los nombres de rol en la BD son `super_admin` / `admin_departamento` / `editor` 
 
 - **`perfiles`** (`id` FK → `auth.users.id`) — `rol` (enum `rol_usuario`), `departamento_asignado` (nullable, enum `departamentos_mza`), `nombre_completo`, `email`, `activo`. Solo 6 columnas. No hay trigger que la auto-cree al hacer signup (ver advertencia); `crearVoluntario` en `voluntarios/actions.ts` la crea a mano vía `upsert`.
 - **`lugares`** (capillas/parroquias/santuarios) — `nombre`, `tipo` (enum `tipo_lugar`: `parroquia`/`capilla`/`santuario`), `departamento` (enum `departamentos_mza`), `direccion`, `lat`/`lng` + `coordenadas` (geography, calculado por trigger `set_coordenadas`), `slug` (auto por trigger `set_lugar_slug`), `imagen_url`, `hay_confesiones`, `recibe_caritas`, `activo`, `temporada_actual` (excepción forzada desde el panel; NULL = automática por fecha, ver `temporadaEfectiva`), `estado_verificacion` (enum: `sin_verificar`/`en_revision`/`verificada`, migración 026), `notas_horarios`, `decanato`, `telefono`, `email`, `sitio_web`, `horario_secretaria`, `descripcion`.
-- **`horarios`** — `lugar_id` FK, una fila por misa/actividad. `dia_semana` (0=Dom, nullable) XOR `dia_mes` (misas mensuales fijas, nullable), `hora`, `tipo_actividad`, `temporada`, `reemplaza_dia` (NOT NULL, cancela las misas normales de esa fecha), `observacion`.
+- **`horarios`** — `lugar_id` FK, una fila por misa/actividad. Se editan **solo** en `/admin/capillas/[id]/horarios` (fila por fila, incluidas las mensuales); el form de editar capilla muestra un resumen de solo lectura y ni `actualizarCapilla` ni la aprobación de una edición de capilla tocan esta tabla — antes la reemplazaban entera y convertían todo en "Misa". Ya pasa las 700 filas: toda consulta que traiga horarios de muchas capillas va con `traerTodas` (`lib/paginar.ts`) y `.order("id")`, porque PostgREST corta en 1000 sin avisar. `dia_semana` (0=Dom, nullable) XOR `dia_mes` (misas mensuales fijas, nullable), `hora`, `tipo_actividad`, `temporada`, `reemplaza_dia` (NOT NULL, cancela las misas normales de esa fecha), `observacion`.
 - **`eventos`** — `lugar_id` FK nullable (puede ser texto libre en `ubicacion`), `titulo`, `descripcion`, `fecha_inicio`/`fecha_fin`, `tipo` (enum `tipo_evento`), `departamento` (enum), `activo`, `slug` (auto).
 - **`mensajes`** — sugerencias y reportes de error enviados desde `/contacto` (anon puede insertar). `tipo` (enum: `sugerencia`/`error_horario`), `estado` (enum: `nuevo`/`leido`/`respondido`), `nombre`/`telefono`/`email` (nullable, puede ser anónimo), `lugar_id` nullable, `lugar_nombre`, `departamento`, `notas_internas`, `leido_por`.
 - **`solicitudes`** — `tipo` (`alta`/`baja`/`edicion`, CHECK), `estado` (`pendiente`/`aprobada`/`rechazada`, CHECK), `lugar_id` **nullable** (NULL en las de tipo `alta`, la capilla todavía no existe), `datos_propuestos` (jsonb — shape variable: campos completos de capilla para altas/ediciones de capilla, o `{ accion, horario/horario_id/datos }` para ediciones de horarios sueltos, distinguido por `campo_editado === "horarios"`; los campos del evento o de la nota cuando `campo_editado` es `"evento"` o `"articulo"`, con `evento_id`/`articulo_id` en ediciones y bajas), `campo_editado`, `motivo`, `motivo_rechazo`, `revisado_por`, `solicitado_por`.
@@ -169,6 +171,8 @@ Para *crear* un recurso nuevo (sin fila existente en la BD) sí se usa el depart
 Ningún archivo `"use client"` debe importar `supabase-admin` — rompería el bundle del browser exponiendo la service role key.
 
 **`revalidatePath`** — cada Server Action que muta datos revalida todas las rutas donde ese dato se muestra: la propia lista admin, `/admin` (dashboard), y las rutas públicas equivalentes (`/`, `/mapa`, `/capilla/[slug]`, `/eventos`). Mirar las acciones existentes en `capillas/actions.ts` como referencia antes de agregar una nueva.
+
+**Fechas de eventos** — los forms mandan la hora de Mendoza sin zona (`2026-12-08T19:00:00`). En el servidor (Vercel, UTC) nunca usar `new Date(texto)` para eso: corre la hora 3 horas. Convertir con `mendozaAIso` y leer para editar con `isoAPartesMendoza` (`lib/fecha-mendoza.ts`).
 
 **Caché de páginas públicas (ISR)** — `/capilla/[slug]`, `/capillas`, `/capillas/[departamento]`, `/noticias` y `/noticias/[slug]` se sirven desde caché (`revalidate = 3600`). Toda Server Action que cambie `lugares` u `horarios` de forma visible (incluido borrar o desactivar) tiene que llamar `revalidatePath("/capilla/[slug]", "page")` y `revalidatePath("/capillas", "layout")` (este último cubre también las páginas por departamento); si no, el cambio tarda hasta una hora en verse. No calcular en esas páginas nada que dependa de la hora actual ("próxima misa", "hoy"): quedaría congelado en la versión cacheada. Lo que dependa de la fecha (día litúrgico, avisos del calendario, qué actividades ya pasaron, qué temporada de horarios rige) se calcula en el navegador con `useSyncExternalStore`, reservando el espacio en el HTML del servidor para no generar saltos de layout. Las notas se revalidan con `revalidarNoticias()` (`lib/noticias-server.ts`) y los cambios de eventos revalidan `/noticias`, donde vive la Agenda.
 

@@ -18,9 +18,20 @@ async function getLugarDepartamento(lugarId: string): Promise<string | null> {
   return data?.departamento ?? null;
 }
 
-/** Junta los campos del form de capilla en el mismo shape que espera crear_lugar/actualizar_lugar. */
+/**
+ * Junta los campos del form de capilla en el mismo shape que espera
+ * crear_lugar/actualizar_lugar. Los horarios solo viajan en las altas: en una
+ * edición se manejan aparte, desde el editor de horarios.
+ */
 function buildDatosPropuestos(formData: FormData, lat: number | null, lng: number | null) {
   const horariosJson = formData.get("horarios_json") as string | null;
+  return {
+    ...datosDeCapilla(formData, lat, lng),
+    horarios: horariosJson ? (JSON.parse(horariosJson) as HorarioData[]) : [],
+  };
+}
+
+function datosDeCapilla(formData: FormData, lat: number | null, lng: number | null) {
   return {
     nombre: formData.get("nombre"),
     tipo: formData.get("tipo"),
@@ -39,8 +50,84 @@ function buildDatosPropuestos(formData: FormData, lat: number | null, lng: numbe
     activo: formData.get("activo") === "on",
     notas_horarios: formData.get("notas_horarios") || null,
     recibe_caritas: formData.get("recibe_caritas") === "on",
-    horarios: horariosJson ? (JSON.parse(horariosJson) as HorarioData[]) : [],
   };
+}
+
+/** Nombres legibles de los campos de capilla, para la bandeja de solicitudes. */
+const ETIQUETAS_CAMPOS: Record<string, string> = {
+  nombre: "nombre",
+  tipo: "tipo",
+  departamento: "departamento",
+  direccion: "dirección",
+  decanato: "decanato",
+  telefono: "teléfono",
+  email: "email",
+  sitio_web: "sitio web",
+  horario_secretaria: "horario de secretaría",
+  descripcion: "descripción",
+  imagen_url: "imagen",
+  hay_confesiones: "confesiones",
+  activo: "visible en el sitio",
+  notas_horarios: "notas de horarios",
+  recibe_caritas: "Cáritas",
+};
+
+/** Campos que cambian entre la capilla guardada y lo que propone el form. */
+function camposCambiados(actual: Record<string, unknown>, propuesto: Record<string, unknown>): string[] {
+  const norm = (v: unknown) => (v === "" || v === undefined ? null : v);
+  return Object.keys(ETIQUETAS_CAMPOS).filter((campo) => {
+    if (!(campo in propuesto)) return false;
+    return String(norm(actual[campo]) ?? "") !== String(norm(propuesto[campo]) ?? "");
+  }).map((campo) => ETIQUETAS_CAMPOS[campo]).concat(
+    // La ubicación se compara con tolerancia: el round-trip por geography mueve decimales.
+    Math.abs(Number(actual.lat) - Number(propuesto.lat)) > 1e-6 ||
+      Math.abs(Number(actual.lng) - Number(propuesto.lng)) > 1e-6
+      ? ["ubicación"]
+      : [],
+  );
+}
+
+/** Lee y valida un horario suelto del form del editor de horarios. */
+function leerHorarioForm(formData: FormData) {
+  const diaSemanaRaw = formData.get("dia_semana") as string | null;
+  const diaMesRaw = formData.get("dia_mes") as string | null;
+  const dia_semana = diaSemanaRaw ? parseInt(diaSemanaRaw) : null;
+  const dia_mes = diaMesRaw ? parseInt(diaMesRaw) : null;
+  const hora = ((formData.get("hora") as string | null) ?? "").trim();
+
+  if ((dia_semana === null) === (dia_mes === null)) {
+    throw new Error("Elegí un día de la semana o un día del mes.");
+  }
+  if (dia_semana !== null && !(dia_semana >= 0 && dia_semana <= 6)) {
+    throw new Error("El día de la semana no es válido.");
+  }
+  if (dia_mes !== null && !(dia_mes >= 1 && dia_mes <= 31)) {
+    throw new Error("El día del mes tiene que estar entre 1 y 31.");
+  }
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(hora.slice(0, 5))) {
+    throw new Error("La hora no es válida.");
+  }
+
+  return {
+    dia_semana,
+    dia_mes,
+    hora: hora.slice(0, 5),
+    tipo_actividad: (formData.get("tipo_actividad") as string) || "Misa",
+    temporada: (formData.get("temporada") as string) || "Todo el año",
+    // Solo tiene sentido en las misas mensuales: esa fecha, solo esta misa.
+    reemplaza_dia: dia_mes !== null && formData.get("reemplaza_dia") === "on",
+    observacion: ((formData.get("observacion") as string | null) ?? "").trim() || null,
+  };
+}
+
+/** Copia legible de un horario, para que quien aprueba vea qué se toca. */
+async function fotoHorario(horarioId: string) {
+  const { data } = await supabaseAdmin
+    .from("horarios")
+    .select("dia_semana, dia_mes, hora, tipo_actividad, temporada, reemplaza_dia, observacion")
+    .eq("id", horarioId)
+    .maybeSingle();
+  return data;
 }
 
 /** Ground-truth parent lugar for a horario — never trust a lugarId string from the client. */
@@ -142,27 +229,27 @@ export async function actualizarCapilla(id: string, formData: FormData) {
   const lat = parseFloat(formData.get("lat") as string) || null;
   const lng = parseFloat(formData.get("lng") as string) || null;
 
+  // Todo lo que escribe un editor pasa por aprobación (AGENTS.md). Antes solo
+  // iban a solicitud ciertos campos y el resto se escribía directo.
   if (perfil.rol === "editor") {
-    const camposImportantes = ["telefono", "email", "sitio_web", "horario_secretaria", "horarios_json"];
-    const tocaCampoImportante = camposImportantes.some(
-      (c) => formData.has(c) && formData.get(c) !== "",
-    );
+    const propuesto = datosDeCapilla(formData, lat, lng);
+    const { data: actual } = await supabaseAdmin.from("lugares").select("*").eq("id", id).single();
+    const cambios = camposCambiados(actual ?? {}, propuesto);
+    if (cambios.length === 0) throw new Error("No hay cambios para enviar.");
 
-    if (tocaCampoImportante) {
-      const { error: solError } = await supabaseAdmin.from("solicitudes").insert({
-        tipo: "edicion",
-        estado: "pendiente",
-        solicitado_por: perfil.id,
-        lugar_id: id,
-        campo_editado: camposImportantes.filter((c) => formData.has(c)).join(", "),
-        motivo: "Solicitud de edición de datos importantes",
-        datos_propuestos: buildDatosPropuestos(formData, lat, lng),
-      });
-      if (solError) throw new Error(solError.message);
+    const { error: solError } = await supabaseAdmin.from("solicitudes").insert({
+      tipo: "edicion",
+      estado: "pendiente",
+      solicitado_por: perfil.id,
+      lugar_id: id,
+      campo_editado: cambios.join(", "),
+      motivo: "Edición de datos de la capilla",
+      datos_propuestos: propuesto,
+    });
+    if (solError) throw new Error(solError.message);
 
-      revalidatePath("/admin/solicitudes");
-      redirect("/admin/capillas?enviado=edicion");
-    }
+    revalidatePath("/admin/solicitudes");
+    redirect("/admin/capillas?enviado=edicion");
   }
 
   const { error } = await supabaseAdmin.rpc("actualizar_lugar", {
@@ -193,27 +280,8 @@ export async function actualizarCapilla(id: string, formData: FormData) {
 
   if (error) throw new Error(error.message);
 
-  const horariosJson = formData.get("horarios_json") as string;
-  if (horariosJson !== null) {
-    const horarios: HorarioData[] = JSON.parse(horariosJson);
-
-    await supabaseAdmin.from("horarios").delete().eq("lugar_id", id);
-
-    if (horarios.length > 0) {
-      const rows = horarios.map((h) => ({
-        lugar_id: id,
-        dia_semana: h.tipo === "semanal" ? h.dia_semana : null,
-        dia_mes: h.tipo === "mensual" ? h.dia_mes : null,
-        hora: h.hora,
-        temporada: h.temporada,
-        tipo_actividad: "Misa",
-        reemplaza_dia: h.tipo === "mensual" ? (h.reemplaza_dia ?? false) : false,
-        observacion: h.observacion ?? null,
-      }));
-      const { error: horError } = await supabaseAdmin.from("horarios").insert(rows);
-      if (horError) throw new Error(horError.message);
-    }
-  }
+  // Los horarios no se tocan acá: se editan uno por uno en [id]/horarios.
+  // Reemplazarlos desde este form borraba tipos de actividad y misas mensuales.
 
   revalidatePath("/admin/capillas");
   revalidatePath(`/admin/capillas/${id}/editar`);
@@ -271,6 +339,12 @@ export async function setTemporadaActual(
   temporada: "Invierno" | "Verano" | null,
 ) {
   const perfil = await requirePerfil();
+  if (perfil.rol === "editor") {
+    throw new AuthError("Solo un administrador puede forzar la temporada de una capilla.");
+  }
+  if (temporada !== null && temporada !== "Invierno" && temporada !== "Verano") {
+    throw new Error("Temporada inválida.");
+  }
   const departamento = await getLugarDepartamento(id);
   if (!departamento) throw new Error("La capilla no existe.");
   assertDepartamentoAccess(perfil, departamento);
@@ -329,6 +403,9 @@ export async function revisarCapillaOculta(id: string, lat: number, lng: number,
 
 export async function toggleCapillaActiva(id: string, activo: boolean) {
   const perfil = await requirePerfil();
+  if (perfil.rol === "editor") {
+    throw new AuthError("Los editores proponen ocultar o mostrar una capilla desde Editar.");
+  }
   const departamento = await getLugarDepartamento(id);
   if (!departamento) throw new Error("La capilla no existe.");
   assertDepartamentoAccess(perfil, departamento);
@@ -347,18 +424,7 @@ export async function agregarHorario(lugarId: string, formData: FormData) {
   if (!departamento) throw new Error("La capilla no existe.");
   assertDepartamentoAccess(perfil, departamento);
 
-  const diaSemanaRaw = formData.get("dia_semana") as string;
-  const diaMesRaw = formData.get("dia_mes") as string;
-
-  const datos = {
-    lugar_id: lugarId,
-    dia_semana: diaSemanaRaw ? parseInt(diaSemanaRaw) : null,
-    dia_mes: diaMesRaw ? parseInt(diaMesRaw) : null,
-    hora: formData.get("hora") as string,
-    tipo_actividad: (formData.get("tipo_actividad") as string) || "Misa",
-    temporada: (formData.get("temporada") as string) || "Todo el año",
-    observacion: (formData.get("observacion") as string) || null,
-  };
+  const datos = { lugar_id: lugarId, ...leerHorarioForm(formData) };
 
   if (perfil.rol === "editor") {
     const { error } = await supabaseAdmin.from("solicitudes").insert({
@@ -401,7 +467,7 @@ export async function eliminarHorario(horarioId: string, lugarId: string) {
       lugar_id: lugarId,
       campo_editado: "horarios",
       motivo: "Solicitud de eliminación de horario",
-      datos_propuestos: { accion: "eliminar", horario_id: horarioId },
+      datos_propuestos: { accion: "eliminar", horario_id: horarioId, horario_previo: await fotoHorario(horarioId) },
     });
     if (error) throw new Error(error.message);
 
@@ -433,17 +499,7 @@ export async function editarHorario(
   if (!departamento) throw new Error("La capilla no existe.");
   assertDepartamentoAccess(perfil, departamento);
 
-  const diaSemanaRaw = formData.get("dia_semana") as string;
-  const diaMesRaw = formData.get("dia_mes") as string;
-
-  const datos = {
-    dia_semana: diaSemanaRaw ? parseInt(diaSemanaRaw) : null,
-    dia_mes: diaMesRaw ? parseInt(diaMesRaw) : null,
-    hora: formData.get("hora") as string,
-    tipo_actividad: (formData.get("tipo_actividad") as string) || "Misa",
-    temporada: (formData.get("temporada") as string) || "Todo el año",
-    observacion: (formData.get("observacion") as string) || null,
-  };
+  const datos = leerHorarioForm(formData);
 
   if (perfil.rol === "editor") {
     const { error } = await supabaseAdmin.from("solicitudes").insert({
@@ -453,7 +509,7 @@ export async function editarHorario(
       lugar_id: lugarId,
       campo_editado: "horarios",
       motivo: "Solicitud de edición de horario",
-      datos_propuestos: { accion: "editar", horario_id: horarioId, datos },
+      datos_propuestos: { accion: "editar", horario_id: horarioId, horario_previo: await fotoHorario(horarioId), datos },
     });
     if (error) throw new Error(error.message);
 

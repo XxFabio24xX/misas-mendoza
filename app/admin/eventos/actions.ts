@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requirePerfil, assertDepartamentoAccess } from "@/lib/auth-server";
+import { mendozaAIso } from "@/lib/fecha-mendoza";
 
 /** Ground-truth department for an evento — never trust a department string from the client. */
 async function getEventoDepartamento(eventoId: string): Promise<string | null> {
@@ -15,18 +16,42 @@ async function getEventoDepartamento(eventoId: string): Promise<string | null> {
   return data?.departamento ?? null;
 }
 
+
+/**
+ * Lee y valida los campos del form de evento. Las fechas llegan como hora de
+ * Mendoza sin zona ("2026-12-08T19:00:00") y se guardan como instante UTC: el
+ * servidor corre en UTC y `new Date(texto)` las corría 3 horas.
+ */
+function leerEvento(formData: FormData) {
+  const titulo = ((formData.get("titulo") as string | null) ?? "").trim();
+  if (!titulo) throw new Error("El título es obligatorio.");
+
+  const fecha_inicio = mendozaAIso((formData.get("fecha_inicio") as string | null) ?? "");
+  if (!fecha_inicio) throw new Error("La fecha de inicio no es válida.");
+  const finTexto = ((formData.get("fecha_fin") as string | null) ?? "").trim();
+  const fecha_fin = finTexto ? mendozaAIso(finTexto) : null;
+  if (finTexto && !fecha_fin) throw new Error("La fecha de fin no es válida.");
+  if (fecha_fin && fecha_fin < fecha_inicio) {
+    throw new Error("La fecha de fin no puede ser anterior a la de inicio.");
+  }
+
+  return {
+    titulo,
+    tipo: formData.get("tipo") as string,
+    departamento: formData.get("departamento") as string,
+    lugar_id: (formData.get("lugar_id") as string) || null,
+    ubicacion: ((formData.get("ubicacion") as string | null) ?? "").trim(), // NOT NULL DEFAULT ''
+    descripcion: (formData.get("descripcion") as string) || "",
+    fecha_inicio,
+    fecha_fin,
+    activo: formData.get("activo") === "on",
+  };
+}
+
 export async function crearEvento(formData: FormData) {
   const perfil = await requirePerfil();
-  const titulo = formData.get("titulo") as string;
-  const tipo = formData.get("tipo") as string;
-  const departamento = formData.get("departamento") as string;
-  assertDepartamentoAccess(perfil, departamento);
-  const lugar_id = (formData.get("lugar_id") as string) || null;
-  const ubicacion = formData.get("ubicacion") as string;
-  const fecha_inicio = formData.get("fecha_inicio") as string;
-  const fecha_fin = formData.get("fecha_fin") as string;
-  const descripcion = (formData.get("descripcion") as string) || "";
-  const activo = formData.get("activo") === "on";
+  const evento = leerEvento(formData);
+  assertDepartamentoAccess(perfil, evento.departamento);
 
   if (perfil.rol === "editor") {
     const { error } = await supabaseAdmin.from("solicitudes").insert({
@@ -36,17 +61,7 @@ export async function crearEvento(formData: FormData) {
       lugar_id: null,
       campo_editado: "evento",
       motivo: "Solicitud de nuevo evento",
-      datos_propuestos: {
-        titulo,
-        tipo,
-        departamento,
-        lugar_id,
-        ubicacion,
-        descripcion,
-        fecha_inicio,
-        fecha_fin: fecha_fin || null,
-        activo,
-      },
+      datos_propuestos: evento,
     });
     if (error) throw new Error(error.message);
 
@@ -55,17 +70,7 @@ export async function crearEvento(formData: FormData) {
     redirect("/admin/eventos?enviado=alta_evento");
   }
 
-  const { error } = await supabaseAdmin.from("eventos").insert({
-    titulo,
-    tipo,
-    departamento,
-    lugar_id,
-    ubicacion,
-    fecha_inicio: new Date(fecha_inicio).toISOString(),
-    fecha_fin: fecha_fin ? new Date(fecha_fin).toISOString() : null,
-    descripcion,
-    activo,
-  });
+  const { error } = await supabaseAdmin.from("eventos").insert(evento);
 
   if (error) throw new Error(error.message);
 
@@ -80,16 +85,8 @@ export async function actualizarEvento(id: string, formData: FormData) {
   if (!departamentoActual) throw new Error("El evento no existe.");
   assertDepartamentoAccess(perfil, departamentoActual);
 
-  const titulo = formData.get("titulo") as string;
-  const tipo = formData.get("tipo") as string;
-  const departamento = formData.get("departamento") as string;
-  assertDepartamentoAccess(perfil, departamento);
-  const lugar_id = (formData.get("lugar_id") as string) || null;
-  const ubicacion = formData.get("ubicacion") as string;
-  const fecha_inicio = formData.get("fecha_inicio") as string;
-  const fecha_fin = formData.get("fecha_fin") as string;
-  const descripcion = (formData.get("descripcion") as string) || "";
-  const activo = formData.get("activo") === "on";
+  const evento = leerEvento(formData);
+  assertDepartamentoAccess(perfil, evento.departamento);
 
   if (perfil.rol === "editor") {
     const { error } = await supabaseAdmin.from("solicitudes").insert({
@@ -99,18 +96,7 @@ export async function actualizarEvento(id: string, formData: FormData) {
       lugar_id: null,
       campo_editado: "evento",
       motivo: "Solicitud de edición de evento",
-      datos_propuestos: {
-        evento_id: id,
-        titulo,
-        tipo,
-        departamento,
-        lugar_id,
-        ubicacion,
-        descripcion,
-        fecha_inicio,
-        fecha_fin: fecha_fin || null,
-        activo,
-      },
+      datos_propuestos: { evento_id: id, ...evento },
     });
     if (error) throw new Error(error.message);
 
@@ -121,17 +107,7 @@ export async function actualizarEvento(id: string, formData: FormData) {
 
   const { error } = await supabaseAdmin
     .from("eventos")
-    .update({
-      titulo,
-      tipo,
-      departamento,
-      lugar_id,
-      ubicacion,
-      fecha_inicio: new Date(fecha_inicio).toISOString(),
-      fecha_fin: fecha_fin ? new Date(fecha_fin).toISOString() : null,
-      descripcion,
-      activo,
-    })
+    .update(evento)
     .eq("id", id);
 
   if (error) throw new Error(error.message);

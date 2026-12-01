@@ -9,7 +9,7 @@ import { supabase } from "@/lib/supabase";
 import { DEPARTAMENTOS } from "@/lib/departamentos";
 import imageCompression from "browser-image-compression";
 import { actualizarCapilla, eliminarCapilla } from "../../actions";
-import { HorariosGrid, type HorarioData } from "@/app/components/horarios-grid";
+import { agruparPorDias } from "@/lib/misas-utils";
 import { ImageUploader } from "@/app/components/image-uploader";
 import { Breadcrumb } from "@/app/admin/components/breadcrumb";
 import { CandleLoader } from "@/app/components/candle-loader";
@@ -49,10 +49,70 @@ type HorarioRaw = {
   dia_semana: number | null;
   dia_mes: number | null;
   hora: string;
-  temporada: string;
+  temporada: string | null;
+  tipo_actividad: string | null;
   reemplaza_dia: boolean | null;
-  observacion: string | null;
 };
+
+const TEMPORADAS = ["Todo el año", "Invierno", "Verano"] as const;
+
+/**
+ * Resumen de solo lectura. Los horarios se editan en un solo lugar,
+ * /admin/capillas/[id]/horarios: reemplazarlos desde este form borraba los
+ * tipos de actividad y las misas mensuales.
+ */
+function ResumenHorarios({ horarios }: { horarios: HorarioRaw[] }) {
+  if (horarios.length === 0) {
+    return <p className="text-sm text-on-surface-variant">Esta capilla todavía no tiene horarios cargados.</p>;
+  }
+  const bloques = TEMPORADAS.map((t) => {
+    const deTemporada = horarios.filter((h) => (h.temporada ?? "Todo el año") === t);
+    const tipos = [...new Set(deTemporada.map((h) => h.tipo_actividad ?? "Misa"))].sort((a, b) =>
+      a === "Misa" ? -1 : b === "Misa" ? 1 : a.localeCompare(b, "es"),
+    );
+    return {
+      t,
+      tipos: tipos.map((tipo) => {
+        const delTipo = deTemporada.filter((h) => (h.tipo_actividad ?? "Misa") === tipo);
+        return {
+          tipo,
+          grupos: agruparPorDias(delTipo),
+          mensuales: delTipo.filter((h) => h.dia_mes != null).sort((a, b) => a.dia_mes! - b.dia_mes!),
+        };
+      }),
+    };
+  }).filter((b) => b.tipos.length > 0);
+
+  return (
+    <div className="space-y-4 text-sm">
+      {bloques.map(({ t, tipos }) => (
+        <div key={t}>
+          {(bloques.length > 1 || t !== "Todo el año") && (
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">{t}</p>
+          )}
+          <div className="space-y-2">
+            {tipos.map(({ tipo, grupos, mensuales }) => (
+              <div key={tipo}>
+                {tipos.length > 1 && <p className="font-medium text-on-surface">{tipo}</p>}
+                {grupos.map((g) => (
+                  <p key={g.label} className="text-on-surface-variant">
+                    <span className="text-on-surface">{g.label}:</span> {g.horas.join(" · ")}
+                  </p>
+                ))}
+                {mensuales.map((h) => (
+                  <p key={h.id} className="text-on-surface-variant">
+                    <span className="text-on-surface">Día {h.dia_mes} de cada mes:</span> {h.hora.slice(0, 5)}
+                    {h.reemplaza_dia && " (única misa de ese día)"}
+                  </p>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default function EditarCapillaPage() {
   const router = useRouter();
@@ -62,7 +122,7 @@ export default function EditarCapillaPage() {
   const [isDeleting, setIsDeleting] = useState(false);
 
   const [lugar, setLugar] = useState<Lugar | null>(null);
-  const [horarios, setHorarios] = useState<HorarioData[]>([]);
+  const [horarios, setHorarios] = useState<HorarioRaw[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lat, setLat] = useState<number>(-32.8908);
@@ -116,7 +176,7 @@ export default function EditarCapillaPage() {
       supabase.from("lugares").select("*").eq("id", id).maybeSingle(),
       supabase
         .from("horarios")
-        .select("id, dia_semana, dia_mes, hora, temporada, reemplaza_dia, observacion")
+        .select("id, dia_semana, dia_mes, hora, temporada, tipo_actividad, reemplaza_dia")
         .eq("lugar_id", id)
         .order("dia_semana", { ascending: true }),
     ]);
@@ -133,19 +193,7 @@ export default function EditarCapillaPage() {
     } else {
       setError("No se encontró la capilla.");
     }
-    if (horariosData) {
-      setHorarios(
-        (horariosData as HorarioRaw[]).map((h) => ({
-          tipo: h.dia_mes != null ? "mensual" : "semanal",
-          dia_semana: h.dia_semana ?? 0,
-          dia_mes: h.dia_mes ?? 1,
-          hora: h.hora.slice(0, 5),
-          temporada: (h.temporada as HorarioData["temporada"]) ?? "Todo el año",
-          reemplaza_dia: h.reemplaza_dia ?? false,
-          observacion: h.observacion ?? null,
-        }))
-      );
-    }
+    if (horariosData) setHorarios(horariosData as HorarioRaw[]);
     setLoading(false);
   }, [id]);
 
@@ -265,8 +313,8 @@ export default function EditarCapillaPage() {
 
       {esEditor && (
         <div className="mt-6 rounded-xl bg-secondary-container px-5 py-4 text-sm text-on-secondary-container">
-          <strong>Modo editor:</strong> los cambios en datos de contacto y horarios se enviarán al
-          administrador de tu departamento para su aprobación antes de publicarse.
+          <strong>Modo editor:</strong> tus cambios se envían al administrador de tu departamento y se
+          publican cuando los aprueba.
         </div>
       )}
 
@@ -427,20 +475,17 @@ export default function EditarCapillaPage() {
         </section>
 
         <section className="rounded-xl bg-surface-container p-5 shadow-[0_4px_16px_rgba(118,146,131,0.06)]">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-base font-semibold text-on-surface">Horarios de Misas</h2>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-base font-semibold text-on-surface">Horarios</h2>
             <Link
               href={`/admin/capillas/${id}/horarios`}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:text-primary/70 hover:underline"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-primary/40 px-3 py-2 text-sm font-medium text-primary transition-colors hover:bg-primary/10"
             >
-              <Clock className="h-3.5 w-3.5" />
-              Editor avanzado
+              <Clock className="h-4 w-4" />
+              {horarios.length ? "Editar horarios" : "Cargar horarios"}
             </Link>
           </div>
-          <p className="mb-4 text-sm text-on-surface-variant">
-            Al guardar, estos horarios reemplazarán los actuales. Usá el editor avanzado para opciones adicionales.
-          </p>
-          <HorariosGrid initialHorarios={horarios} />
+          <ResumenHorarios horarios={horarios} />
           <div className="mt-5">
             <label htmlFor="notas_horarios" className="text-sm font-medium text-on-surface">
               Notas de Temporada <span className="font-normal text-on-surface-variant">(opcional)</span>

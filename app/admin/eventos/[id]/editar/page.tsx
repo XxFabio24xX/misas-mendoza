@@ -11,6 +11,7 @@ import DateInputDMY from "@/app/components/date-input-dmy";
 import { actualizarEvento } from "@/app/admin/eventos/actions";
 import { Breadcrumb } from "@/app/admin/components/breadcrumb";
 import { CandleLoader } from "@/app/components/candle-loader";
+import { isoAPartesMendoza } from "@/lib/fecha-mendoza";
 
 const HORARIOS = Array.from({ length: 96 }, (_, i) => {
   const h = String(Math.floor(i / 4)).padStart(2, "0");
@@ -26,6 +27,7 @@ type Evento = {
   lugar_id?: string;
   fecha_inicio: string;
   fecha_fin?: string;
+  ubicacion?: string | null;
   descripcion?: string;
   activo: boolean;
   lugares?: { nombre: string } | null;
@@ -110,25 +112,18 @@ export default function EditarEventoPage() {
     setLugarId("");
   }
 
-  const toDateValue = (iso: string) => {
-    if (!iso) return "";
-    const d = new Date(iso);
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  };
-
-  const toTimeValue = (iso: string) => {
-    if (!iso) return "";
-    const d = new Date(iso);
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  };
+  // Siempre en hora de Mendoza, sin importar la zona del dispositivo.
+  const toDateValue = (iso: string) => isoAPartesMendoza(iso).fecha;
+  const toTimeValue = (iso: string) => isoAPartesMendoza(iso).hora;
+  // 23:59 es "hasta el final del día" (fin cargado sin hora): se muestra vacío.
+  const horaFin = (iso: string) => (toTimeValue(iso) === "23:59" ? "" : roundToNearest15(toTimeValue(iso)));
 
   const roundToNearest15 = (time: string) => {
     if (!time) return "";
     const [h, m] = time.split(":").map(Number);
     const roundedM = Math.round(m / 15) * 15;
     if (roundedM === 60) {
+      if (h === 23) return "23:45"; // no existe "24:00" en el select
       const nh = h + 1;
       return `${String(nh).padStart(2, "0")}:00`;
     }
@@ -150,10 +145,12 @@ export default function EditarEventoPage() {
       if (fechaDate && fechaTime) {
         formData.set("fecha_inicio", `${fechaDate}T${fechaTime}:00`);
       }
+      // Fin opcional: fecha sin hora = hasta el final de ese día; hora sin
+      // fecha = el mismo día del inicio. Antes, una fecha sin hora se perdía.
       const finDate = formData.get("fecha_fin_date") as string;
       const finTime = formData.get("fecha_fin_time") as string;
-      if (finDate && finTime) {
-        formData.set("fecha_fin", `${finDate}T${finTime}:00`);
+      if (finDate || finTime) {
+        formData.set("fecha_fin", `${finDate || fechaDate}T${finTime || "23:59"}:00`);
       }
       try {
         await actualizarEvento(id, formData);
@@ -254,7 +251,7 @@ export default function EditarEventoPage() {
 
           <div className="md:col-span-2">
             <label htmlFor="ubicacion" className="text-sm font-medium text-on-surface">Ubicación <span className="text-on-surface-variant font-normal">(se completa automáticamente si seleccionás una capilla)</span></label>
-            <input id="ubicacion" name="ubicacion" type="text" defaultValue={evento?.lugares?.nombre ?? ""}
+            <input id="ubicacion" name="ubicacion" type="text" defaultValue={evento?.ubicacion || evento?.lugares?.nombre || ""}
               onChange={marcarCambio}
               className="mt-1.5 block w-full rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2.5 text-sm text-on-surface outline-none transition-colors placeholder:text-on-surface-variant/50 focus:border-primary"
             />
@@ -289,7 +286,7 @@ export default function EditarEventoPage() {
 
           <div>
             <label htmlFor="fecha_fin_time" className="text-sm font-medium text-on-surface">Hora de Fin <span className="text-on-surface-variant font-normal">(opcional)</span></label>
-            <select id="fecha_fin_time" name="fecha_fin_time" defaultValue={roundToNearest15(toTimeValue(evento?.fecha_fin ?? ""))}
+            <select id="fecha_fin_time" name="fecha_fin_time" defaultValue={horaFin(evento?.fecha_fin ?? "")}
               onChange={marcarCambio}
               className="mt-1.5 block w-full appearance-none rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2.5 pr-8 text-sm text-on-surface outline-none transition-colors focus:border-primary"
             >
