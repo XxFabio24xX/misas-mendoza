@@ -14,10 +14,12 @@
 // Siempre:
 //   - "completar": lugares nuestros SIN horarios → se cargan los de la app.
 //   - Se cargan solo los horarios semanales que el parser entendió; las líneas dudosas
-//     (misas mensuales, rangos raros) van a la nota interna (notas_horarios).
+//     (misas mensuales, rangos raros) quedan en el registro local de la carga.
 //   - Un "distinto" con líneas dudosas NO se reemplaza: los horarios de la app quedarían
 //     incompletos. Queda en el informe para revisar a mano.
-//   - Al reemplazar, los horarios anteriores quedan copiados en la nota interna.
+//   - Al reemplazar, los horarios anteriores quedan en el registro local
+//     (datos/registro-carga-*.json), para poder volver atrás.
+//   - No se escribe nada en notas_horarios: esa nota es para los voluntarios.
 //   - estado_verificacion no cambia: lo de la app sigue siendo "sin verificar".
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -116,23 +118,21 @@ if (NUEVOS) {
 }
 
 // ── SQL equivalente (para dejar como migración) ─────────────────────────────
-let sql = `-- Horarios de la app Catholic Mass Times (Catholia, Inc.), con autorización de sus responsables.\n-- Generado por scripts/catholic-mass-times/cargar.mjs el ${HOY}: confirmados en la app desde ${DESDE.toISOString().slice(0, 10)}.\n-- Lo cargado queda "sin verificar"; el origen y los horarios anteriores quedan en notas_horarios.\n\n`;
+let sql = `-- Horarios de la app Catholic Mass Times (Catholia, Inc.), con autorización de sus responsables.\n-- Generado por scripts/catholic-mass-times/cargar.mjs el ${HOY}: confirmados en la app desde ${DESDE.toISOString().slice(0, 10)}.\n-- Lo cargado queda "sin verificar".\n\n`;
 const sqlHorarios = (idSql, app) => `INSERT INTO public.horarios (lugar_id, dia_semana, dia_mes, hora, tipo_actividad, temporada, reemplaza_dia, observacion)\nSELECT ${idSql}, v.dia, NULL, v.hora::time, 'Misa', v.temporada, false, v.obs\nFROM (VALUES\n${app.horarios.map((h) => `  (${h.dia_semana}, ${q(h.hora)}, ${q(h.temporada)}, ${q(h.observacion)})`).join(",\n")}\n) AS v(dia, hora, temporada, obs)`;
 sql += `-- ── Completar: lugares sin horarios ──\n`;
 for (const c of plan.completar) {
   const id = `${q(c.nuestro.id)}::uuid`;
-  sql += `-- ${c.nuestro.nombre}\n${sqlHorarios(id, c.app)}\nWHERE NOT EXISTS (SELECT 1 FROM public.horarios WHERE lugar_id = ${id});\n`;
-  sql += `UPDATE public.lugares SET notas_horarios = ${q(nota(c.app))} WHERE id = ${id};\n\n`;
+  sql += `-- ${c.nuestro.nombre}\n${sqlHorarios(id, c.app)}\nWHERE NOT EXISTS (SELECT 1 FROM public.horarios WHERE lugar_id = ${id});\n\n`;
 }
 sql += `-- ── Reemplazar: lugares sin verificar con horarios distintos ──\n`;
 for (const c of plan.reemplazar) {
   const id = `${q(c.nuestro.id)}::uuid`;
-  sql += `-- ${c.nuestro.nombre}\nDELETE FROM public.horarios WHERE lugar_id = ${id} AND dia_mes IS NULL AND coalesce(tipo_actividad, 'Misa') = 'Misa';\n${sqlHorarios(id, c.app)};\n`;
-  sql += `UPDATE public.lugares SET notas_horarios = ${q(nota(c.app, [{ dia_semana: 0, hora: "(ver informe)", temporada: "" }]).replace(" Horarios que había antes: Dom (ver informe).", ""))} WHERE id = ${id};\n\n`;
+  sql += `-- ${c.nuestro.nombre}\nDELETE FROM public.horarios WHERE lugar_id = ${id} AND dia_mes IS NULL AND coalesce(tipo_actividad, 'Misa') = 'Misa';\n${sqlHorarios(id, c.app)};\n\n`;
 }
 sql += `-- ── Nuevos ──\n`;
 for (const c of plan.nuevos) {
-  sql += `-- ${c.app.nombre} · ${c.geo}\nWITH nuevo AS (SELECT (public.crear_lugar(p_nombre := ${q(c.app.nombre)}, p_tipo := ${q(c.tipo)}, p_departamento := ${q(c.depto)}, p_direccion := ${q(c.app.direccion)}, p_lat := ${c.lat}, p_lng := ${c.lng}, p_telefono := ${q(c.app.telefono)}, p_email := ${q(c.app.email)}, p_sitio_web := ${q(c.app.web)}, p_notas_horarios := ${q(nota(c.app))}, p_activo := ${c.precisa})->>'id')::uuid AS id\n  WHERE NOT EXISTS (SELECT 1 FROM public.lugares WHERE nombre = ${q(c.app.nombre)} AND departamento = ${q(c.depto)}))\n${sqlHorarios("(SELECT id FROM nuevo)", c.app)}\nWHERE EXISTS (SELECT 1 FROM nuevo);\n\n`;
+  sql += `-- ${c.app.nombre} · ${c.geo}\nWITH nuevo AS (SELECT (public.crear_lugar(p_nombre := ${q(c.app.nombre)}, p_tipo := ${q(c.tipo)}, p_departamento := ${q(c.depto)}, p_direccion := ${q(c.app.direccion)}, p_lat := ${c.lat}, p_lng := ${c.lng}, p_telefono := ${q(c.app.telefono)}, p_email := ${q(c.app.email)}, p_sitio_web := ${q(c.app.web)}, p_activo := ${c.precisa})->>'id')::uuid AS id\n  WHERE NOT EXISTS (SELECT 1 FROM public.lugares WHERE nombre = ${q(c.app.nombre)} AND departamento = ${q(c.depto)}))\n${sqlHorarios("(SELECT id FROM nuevo)", c.app)}\nWHERE EXISTS (SELECT 1 FROM nuevo);\n\n`;
 }
 writeFileSync(SQL, sql);
 
@@ -148,24 +148,23 @@ if (!APLICAR) process.exit(0);
 
 // ── Aplicar ──────────────────────────────────────────────────────────────────
 let ok = 0, err = 0;
-// La temporada vigente es automática por fecha (lib/misas-utils.ts): no se toca temporada_actual.
-const notaYTemporada = async (id, app, anteriores) => {
-  await api(`lugares?id=eq.${id}`, { method: "PATCH", body: JSON.stringify({ notas_horarios: nota(app, anteriores) }) });
+// Registro local de la carga (fuente, líneas dudosas, horarios anteriores). No va a la base:
+// notas_horarios es para los voluntarios. La temporada es automática: tampoco se toca.
+const registro = [];
+const registrar = (id, nombre, app, anteriores) => {
+  registro.push({ id, nombre, nota: nota(app, anteriores), anteriores: anteriores ?? null });
 };
 const claveH = (h) => `${h.dia_semana}|${h.hora.slice(0, 5)}|${h.temporada}`;
 for (const c of plan.completar) {
   try {
     const ya = await api(`horarios?select=dia_semana,hora,temporada&lugar_id=eq.${c.nuestro.id}`);
     if (ya.length) {
-      // Si los que hay son justamente los de la app (corrida anterior que se cortó), completa nota y temporada.
       const mismos = ya.length === c.app.horarios.length && ya.every((h) => c.app.horarios.some((a) => claveH(a) === claveH(h)));
-      const [l] = await api(`lugares?select=notas_horarios&id=eq.${c.nuestro.id}`);
-      if (mismos && !(l.notas_horarios ?? "").includes("Catholic Mass Times")) { await notaYTemporada(c.nuestro.id, c.app); ok++; }
-      else console.log(`  = ${c.nuestro.nombre}: ya tiene horarios`);
+      console.log(`  = ${c.nuestro.nombre}: ya tiene horarios${mismos ? " (los mismos de la app)" : ""}`);
       continue;
     }
     await api("horarios", { method: "POST", body: JSON.stringify(filasHorarios(c.nuestro.id, c.app)) });
-    await notaYTemporada(c.nuestro.id, c.app);
+    registrar(c.nuestro.id, c.nuestro.nombre, c.app);
     ok++;
   } catch (e) { err++; console.log(`  ✗ ${c.nuestro.nombre}: ${e.message}`); }
 }
@@ -176,7 +175,7 @@ for (const c of plan.reemplazar) {
     // Primero inserta los nuevos; recién si salió bien, borra exactamente los anteriores.
     await api("horarios", { method: "POST", body: JSON.stringify(filasHorarios(c.nuestro.id, c.app)), headers: { Prefer: "return=minimal" } });
     if (anteriores.length) await api(`horarios?id=in.(${anteriores.map((a) => a.id).join(",")})`, { method: "DELETE" });
-    await notaYTemporada(c.nuestro.id, c.app, anteriores);
+    registrar(c.nuestro.id, c.nuestro.nombre, c.app, anteriores);
     ok++;
   } catch (e) { err++; console.log(`  ✗ ${c.nuestro.nombre}: ${e.message}`); }
 }
@@ -187,11 +186,14 @@ for (const c of plan.nuevos) {
     const res = await api("rpc/crear_lugar", { method: "POST", body: JSON.stringify({
       p_nombre: c.app.nombre, p_tipo: c.tipo, p_departamento: c.depto, p_direccion: c.app.direccion || c.app.ciudad,
       p_lat: c.lat, p_lng: c.lng, p_telefono: c.app.telefono, p_email: c.app.email, p_sitio_web: c.app.web,
-      p_notas_horarios: nota(c.app), p_activo: c.precisa,
+      p_activo: c.precisa,
     }) });
     const id = res?.id ?? (await api(`lugares?select=id&nombre=eq.${encodeURIComponent(c.app.nombre)}&departamento=eq.${encodeURIComponent(c.depto)}`))[0].id;
     await api("horarios", { method: "POST", body: JSON.stringify(filasHorarios(id, c.app)) });
+    registrar(id, c.app.nombre, c.app);
     ok++;
   } catch (e) { err++; console.log(`  ✗ ${c.app.nombre}: ${e.message}`); }
 }
-console.log(`Aplicado: ${ok} lugares · errores: ${err}`);
+const archivo = `${AQUI}/datos/registro-carga-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
+writeFileSync(archivo, JSON.stringify(registro, null, 1));
+console.log(`Aplicado: ${ok} lugares · errores: ${err} · registro: ${archivo}`);

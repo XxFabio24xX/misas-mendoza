@@ -13,13 +13,13 @@ Sus responsables autorizaron a Misas Mendoza a usar sus datos. La app no tiene v
    - **nuevos**: la app los tiene y nosotros no.
    - **iguales**: los horarios coinciden.
    - **sin datos**: la app no trae horarios que se puedan leer.
-3. **`cargar.mjs`**: por defecto carga solo la categoría *completar*. Con opciones, también los *distintos* (`--reemplazar`) y los *nuevos* (`--nuevos`). Toma lo confirmado en la app desde `--desde` y solo los horarios semanales que el parser entendió; las líneas dudosas van a la nota interna. Sin `--aplicar` solo muestra lo que haría y genera el SQL, que se puede guardar como migración.
+3. **`cargar.mjs`**: por defecto carga solo la categoría *completar*. Con opciones, también los *distintos* (`--reemplazar`) y los *nuevos* (`--nuevos`). Toma lo confirmado en la app desde `--desde` y solo los horarios semanales que el parser entendió; las líneas dudosas quedan en el registro de la carga. Sin `--aplicar` solo muestra lo que haría y genera el SQL, que se puede guardar como migración.
 
 Reglas de seguridad:
 - **Los lugares verificados por un voluntario nunca se tocan.**
 - **Un *distinto* con líneas dudosas no se reemplaza**: los horarios de la app quedarían incompletos.
-- **Al reemplazar**, primero se insertan los horarios nuevos y recién después se borran los anteriores, que quedan copiados en la nota interna.
-- **Lo que viene de la app queda "sin verificar"**, con la fuente y la fecha de confirmación en la nota.
+- **Al reemplazar**, primero se insertan los horarios nuevos y recién después se borran los anteriores, que quedan copiados en el registro de la carga.
+- **Lo que viene de la app queda "sin verificar"**. No se escribe nada en la nota interna del lugar (*Notas de temporada*), que es para los voluntarios: la fuente, la fecha de confirmación, las líneas dudosas y los horarios anteriores quedan en `datos/registro-carga-<fecha>.json`.
 - **Los *nuevos* se dan de alta visibles solo si el templo aparece en el mapa o la dirección es exacta**; si no, quedan ocultos. Se descartan los que caen a menos de 150 m de uno nuestro.
 
 ## Requisitos
