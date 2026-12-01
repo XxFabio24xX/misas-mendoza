@@ -287,6 +287,46 @@ export async function setTemporadaActual(
   revalidatePath("/admin/capillas");
 }
 
+/**
+ * Revisión rápida de una capilla oculta (/admin/capillas/revisar): guarda la
+ * ubicación corregida y, si se pide, la activa. Solo admins: los editores
+ * proponen cambios por solicitudes.
+ */
+export async function revisarCapillaOculta(id: string, lat: number, lng: number, activar: boolean) {
+  const perfil = await requirePerfil();
+  if (perfil.rol === "editor") throw new AuthError("Los editores proponen cambios desde Editar.");
+  const departamento = await getLugarDepartamento(id);
+  if (!departamento) throw new Error("La capilla no existe.");
+  assertDepartamentoAccess(perfil, departamento);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+    throw new Error("Ubicación inválida.");
+  }
+
+  const { data: actual } = await supabaseAdmin.from("lugares").select("descripcion").eq("id", id).single();
+  const cambios: Record<string, unknown> = {
+    lat,
+    lng,
+    // En la base viva lat/lng se recalculan desde coordenadas: hay que mandar las dos.
+    coordenadas: `SRID=4326;POINT(${lng} ${lat})`,
+  };
+  if (activar) {
+    cambios.activo = true;
+    // Saca el aviso interno "Ubicación aproximada…" que dejó la carga (va al JSON-LD público).
+    const desc = (actual?.descripcion as string | null)?.replace(/\s*Ubicación aproximada[^]*$/, "").trim();
+    cambios.descripcion = desc || null;
+  }
+  const { error } = await supabaseAdmin.from("lugares").update(cambios).eq("id", id);
+  if (error) throw new Error(error.message);
+
+  revalidatePath("/admin/capillas");
+  revalidatePath("/admin/capillas/revisar");
+  revalidatePath("/admin");
+  revalidatePath("/");
+  revalidatePath("/mapa");
+  revalidatePath("/capilla/[slug]", "page");
+  revalidatePath("/capillas", "layout");
+}
+
 export async function toggleCapillaActiva(id: string, activo: boolean) {
   const perfil = await requirePerfil();
   const departamento = await getLugarDepartamento(id);

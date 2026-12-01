@@ -76,12 +76,13 @@ export function CapillasList({
   const [bajaSuccess, setBajaSuccess] = useState<string | null>(null);
   const [paginaActual, setPaginaActual] = useState(1);
   const [deptFiltro, setDeptFiltro] = useState<string | null>(null);
+  const [visibilidad, setVisibilidad] = useState<"todas" | "visibles" | "ocultas">("todas");
 
   // Reset a página 1 cuando cambia la búsqueda o el filtro de departamento
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPaginaActual(1);
-  }, [search, deptFiltro]);
+  }, [search, deptFiltro, visibilidad]);
 
   const handleDelete = async (id: string) => {
     setDeleting(true);
@@ -149,8 +150,14 @@ export function CapillasList({
       result = result.filter((l) => l.departamento === deptFiltro);
     }
 
+    if (visibilidad !== "todas") {
+      result = result.filter((l) => (l.activo !== false) === (visibilidad === "visibles"));
+    }
+
     return result;
-  }, [initialLugares, search, deptFiltro]);
+  }, [initialLugares, search, deptFiltro, visibilidad]);
+
+  const cantOcultas = useMemo(() => initialLugares.filter((l) => l.activo === false).length, [initialLugares]);
 
   const totalPaginas = Math.ceil(filtered.length / ITEMS_POR_PAGINA);
 
@@ -245,7 +252,44 @@ export function CapillasList({
         </div>
       )}
 
-      <div className="mt-6">
+      {/* Visibilidad en el sitio + acceso a la revisión de ocultas */}
+      <div className="mt-6 flex flex-wrap items-center gap-2">
+        <div role="group" aria-label="Visibilidad en el sitio" className="flex gap-1.5">
+          {([
+            ["todas", "Todas", initialLugares.length],
+            ["visibles", "Visibles", initialLugares.length - cantOcultas],
+            ["ocultas", "Ocultas", cantOcultas],
+          ] as const).map(([valor, etiqueta, cant]) => (
+            <button
+              key={valor}
+              onClick={() => setVisibilidad(valor)}
+              aria-pressed={visibilidad === valor}
+              className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-all ${
+                visibilidad === valor
+                  ? "border-transparent bg-primary text-on-primary"
+                  : "border-outline-variant/30 text-on-surface-variant hover:border-outline-variant hover:text-on-surface"
+              }`}
+            >
+              {etiqueta}
+              <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                visibilidad === valor ? "bg-[var(--color-surface)]/20 text-[var(--color-surface)]" : "bg-surface-container-high text-on-surface-variant"
+              }`}>
+                {cant}
+              </span>
+            </button>
+          ))}
+        </div>
+        {rol !== "editor" && cantOcultas > 0 && (
+          <Link
+            href="/admin/capillas/revisar"
+            className="ml-auto rounded-lg bg-primary px-3.5 py-1.5 text-xs font-medium text-on-primary transition-colors hover:bg-primary-container hover:text-on-primary-container"
+          >
+            Revisar ocultas una por una →
+          </Link>
+        )}
+      </div>
+
+      <div className="mt-4">
         <div className="flex items-center gap-2 border-b border-outline-variant bg-transparent px-1 py-2.5">
           <Search className="h-4 w-4 shrink-0 text-on-surface-variant" />
           <input
