@@ -52,3 +52,6 @@ supabase/.temp/
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Datos leídos por el bot de Catholic Mass Times (no se versionan)
+scripts/catholic-mass-times/datos/
