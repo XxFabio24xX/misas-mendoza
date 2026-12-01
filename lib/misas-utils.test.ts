@@ -10,6 +10,8 @@ import {
   lugarPasaFiltro,
   normalizeText,
   resumenHorarios,
+  temporadaEfectiva,
+  temporadaPorFecha,
 } from "./misas-utils";
 
 describe("horaEnFranja", () => {
@@ -348,5 +350,22 @@ describe("resumenHorarios", () => {
 
   it("sin horarios semanales no devuelve bloques", () => {
     expect(resumenHorarios([{ dia_semana: null, dia_mes: 5, hora: "18:00:00" }], null)).toEqual([]);
+  });
+});
+
+describe("temporadaPorFecha / temporadaEfectiva", () => {
+  it("invierno del 1/4 al 30/9, verano el resto", () => {
+    expect(temporadaPorFecha(new Date(2026, 2, 31, 23, 59))).toBe("Verano");
+    expect(temporadaPorFecha(new Date(2026, 3, 1, 0, 0))).toBe("Invierno");
+    expect(temporadaPorFecha(new Date(2026, 8, 30, 23, 59))).toBe("Invierno");
+    expect(temporadaPorFecha(new Date(2026, 9, 1, 0, 0))).toBe("Verano");
+    expect(temporadaPorFecha(new Date(2026, 11, 1))).toBe("Verano");
+  });
+
+  it("la temporada forzada en el panel tiene prioridad", () => {
+    const diciembre = new Date(2026, 11, 1);
+    expect(temporadaEfectiva(null, diciembre)).toBe("Verano");
+    expect(temporadaEfectiva("Invierno", diciembre)).toBe("Invierno");
+    expect(temporadaEfectiva("cualquier cosa", diciembre)).toBe("Verano");
   });
 });

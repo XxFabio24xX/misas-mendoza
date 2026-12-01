@@ -32,9 +32,6 @@ const EXCLUIR = new Set((arg("excluir", "") || "").split(";").map((x) => x.trim(
 const excluido = (c) => EXCLUIR.has(c.app?.nombre) || EXCLUIR.has(c.nuestro?.nombre);
 const SQL = arg("sql", `${AQUI}/datos/carga.sql`);
 const HOY = new Date().toISOString().slice(0, 10);
-// Temporada vigente para lugares que reciben horarios por temporada (hemisferio sur)
-const MES = new Date().getUTCMonth();
-const TEMPORADA_HOY = MES >= 3 && MES <= 8 ? "Invierno" : "Verano";
 const DEPARTAMENTOS = ["Capital", "Godoy Cruz", "Guaymallén", "Junín", "Las Heras", "Luján de Cuyo", "Maipú", "Rivadavia", "San Martín"];
 const DIAS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 
@@ -71,7 +68,6 @@ const filasHorarios = (lugarId, app) => app.horarios.map((x) => ({
   lugar_id: lugarId, dia_semana: x.dia_semana, dia_mes: null, hora: x.hora, tipo_actividad: "Misa",
   temporada: x.temporada, reemplaza_dia: false, observacion: x.observacion,
 }));
-const conTemporadas = (app) => app.horarios.some((h) => h.temporada !== "Todo el año");
 
 const analisis = JSON.parse(readFileSync(`${AQUI}/datos/analisis.json`, "utf8"));
 for (const k of ["completar", "distintos", "nuevos"]) analisis[k] = analisis[k].filter((c) => !excluido(c));
@@ -126,13 +122,13 @@ sql += `-- ── Completar: lugares sin horarios ──\n`;
 for (const c of plan.completar) {
   const id = `${q(c.nuestro.id)}::uuid`;
   sql += `-- ${c.nuestro.nombre}\n${sqlHorarios(id, c.app)}\nWHERE NOT EXISTS (SELECT 1 FROM public.horarios WHERE lugar_id = ${id});\n`;
-  sql += `UPDATE public.lugares SET notas_horarios = ${q(nota(c.app))}${conTemporadas(c.app) ? `, temporada_actual = COALESCE(temporada_actual, ${q(TEMPORADA_HOY)})` : ""} WHERE id = ${id};\n\n`;
+  sql += `UPDATE public.lugares SET notas_horarios = ${q(nota(c.app))} WHERE id = ${id};\n\n`;
 }
 sql += `-- ── Reemplazar: lugares sin verificar con horarios distintos ──\n`;
 for (const c of plan.reemplazar) {
   const id = `${q(c.nuestro.id)}::uuid`;
   sql += `-- ${c.nuestro.nombre}\nDELETE FROM public.horarios WHERE lugar_id = ${id} AND dia_mes IS NULL AND coalesce(tipo_actividad, 'Misa') = 'Misa';\n${sqlHorarios(id, c.app)};\n`;
-  sql += `UPDATE public.lugares SET notas_horarios = ${q(nota(c.app, [{ dia_semana: 0, hora: "(ver informe)", temporada: "" }]).replace(" Horarios que había antes: Dom (ver informe).", ""))}${conTemporadas(c.app) ? `, temporada_actual = COALESCE(temporada_actual, ${q(TEMPORADA_HOY)})` : ""} WHERE id = ${id};\n\n`;
+  sql += `UPDATE public.lugares SET notas_horarios = ${q(nota(c.app, [{ dia_semana: 0, hora: "(ver informe)", temporada: "" }]).replace(" Horarios que había antes: Dom (ver informe).", ""))} WHERE id = ${id};\n\n`;
 }
 sql += `-- ── Nuevos ──\n`;
 for (const c of plan.nuevos) {
@@ -152,13 +148,9 @@ if (!APLICAR) process.exit(0);
 
 // ── Aplicar ──────────────────────────────────────────────────────────────────
 let ok = 0, err = 0;
+// La temporada vigente es automática por fecha (lib/misas-utils.ts): no se toca temporada_actual.
 const notaYTemporada = async (id, app, anteriores) => {
-  const cambios = { notas_horarios: nota(app, anteriores) };
-  if (conTemporadas(app)) {
-    const [l] = await api(`lugares?select=temporada_actual&id=eq.${id}`);
-    if (!l.temporada_actual) cambios.temporada_actual = TEMPORADA_HOY;
-  }
-  await api(`lugares?id=eq.${id}`, { method: "PATCH", body: JSON.stringify(cambios) });
+  await api(`lugares?id=eq.${id}`, { method: "PATCH", body: JSON.stringify({ notas_horarios: nota(app, anteriores) }) });
 };
 const claveH = (h) => `${h.dia_semana}|${h.hora.slice(0, 5)}|${h.temporada}`;
 for (const c of plan.completar) {
@@ -190,15 +182,8 @@ for (const c of plan.reemplazar) {
 }
 for (const c of plan.nuevos) {
   try {
-    const [ya] = await api(`lugares?select=id,notas_horarios,temporada_actual&nombre=eq.${encodeURIComponent(c.app.nombre)}&departamento=eq.${encodeURIComponent(c.depto)}`);
-    if (ya) {
-      // Creado por una corrida anterior que se cortó: le falta la temporada.
-      if ((ya.notas_horarios ?? "").includes("Catholic Mass Times") && conTemporadas(c.app) && !ya.temporada_actual) {
-        await api(`lugares?id=eq.${ya.id}`, { method: "PATCH", body: JSON.stringify({ temporada_actual: TEMPORADA_HOY }) });
-        ok++;
-      } else console.log(`  = ${c.app.nombre}: ya existe`);
-      continue;
-    }
+    const [ya] = await api(`lugares?select=id&nombre=eq.${encodeURIComponent(c.app.nombre)}&departamento=eq.${encodeURIComponent(c.depto)}`);
+    if (ya) { console.log(`  = ${c.app.nombre}: ya existe`); continue; }
     const res = await api("rpc/crear_lugar", { method: "POST", body: JSON.stringify({
       p_nombre: c.app.nombre, p_tipo: c.tipo, p_departamento: c.depto, p_direccion: c.app.direccion || c.app.ciudad,
       p_lat: c.lat, p_lng: c.lng, p_telefono: c.app.telefono, p_email: c.app.email, p_sitio_web: c.app.web,
@@ -206,7 +191,6 @@ for (const c of plan.nuevos) {
     }) });
     const id = res?.id ?? (await api(`lugares?select=id&nombre=eq.${encodeURIComponent(c.app.nombre)}&departamento=eq.${encodeURIComponent(c.depto)}`))[0].id;
     await api("horarios", { method: "POST", body: JSON.stringify(filasHorarios(id, c.app)) });
-    if (conTemporadas(c.app)) await api(`lugares?id=eq.${id}`, { method: "PATCH", body: JSON.stringify({ temporada_actual: TEMPORADA_HOY }) });
     ok++;
   } catch (e) { err++; console.log(`  ✗ ${c.app.nombre}: ${e.message}`); }
 }

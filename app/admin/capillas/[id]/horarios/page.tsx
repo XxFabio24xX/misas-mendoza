@@ -5,6 +5,7 @@ import { unstable_rethrow, useParams } from "next/navigation";
 import { Clock, Loader2, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import { temporadaEfectiva, temporadaPorFecha } from "@/lib/misas-utils";
 import { agregarHorario, editarHorario, eliminarHorario, setTemporadaActual } from "../../actions";
 import { Breadcrumb } from "@/app/admin/components/breadcrumb";
 import { CandleLoader } from "@/app/components/candle-loader";
@@ -269,8 +270,8 @@ export default function HorariosPage() {
       setLugar({ ...lugar, temporada_actual: t });
       setSuccess(
         t
-          ? `Temporada vigente actualizada: ${t}. El sitio público ya muestra estos horarios.`
-          : "Temporada vigente sin definir: se muestran todos los horarios.",
+          ? `Temporada forzada en ${t}: no cambia sola hasta que vuelvas a "Automática".`
+          : `Temporada automática: hoy rige ${temporadaPorFecha()}, y cambia sola el 1/4 y el 1/10.`,
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error al cambiar la temporada");
@@ -326,12 +327,27 @@ export default function HorariosPage() {
       {usaTemporadas && (
         <div className="mt-6 flex flex-col gap-2 rounded-xl border border-outline-variant/30 bg-surface-container px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-sm font-medium text-on-surface">Temporada vigente</p>
+            <p className="text-sm font-medium text-on-surface">
+              Temporada vigente: {temporadaEfectiva(lugar.temporada_actual)}
+              {lugar.temporada_actual ? " (forzada)" : " (automática)"}
+            </p>
             <p className="text-xs text-on-surface-variant">
-              Cambiala cuando la parroquia anuncie el cambio de horarios.
+              Cambia sola: invierno del 1/4 al 30/9, verano del 1/10 al 31/3. Forzala solo si esta
+              parroquia cambia en otra fecha, y volvé a &quot;Automática&quot; cuando se alinee.
             </p>
           </div>
           <div role="group" aria-label="Temporada vigente" className="flex gap-1.5">
+            <button
+              onClick={() => handleTemporada(null)}
+              aria-pressed={lugar.temporada_actual === null}
+              className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                lugar.temporada_actual === null
+                  ? "border-primary bg-primary/10 text-primary"
+                  : "border-outline-variant/50 text-on-surface-variant hover:bg-surface-container-high"
+              }`}
+            >
+              Automática
+            </button>
             {(["Invierno", "Verano"] as const).map(t => (
               <button
                 key={t}
@@ -343,20 +359,9 @@ export default function HorariosPage() {
                     : "border-outline-variant/50 text-on-surface-variant hover:bg-surface-container-high"
                 }`}
               >
-                {t}
+                Forzar {t.toLowerCase()}
               </button>
             ))}
-            <button
-              onClick={() => handleTemporada(null)}
-              aria-pressed={lugar.temporada_actual === null}
-              className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                lugar.temporada_actual === null
-                  ? "border-primary bg-primary/10 text-primary"
-                  : "border-outline-variant/50 text-on-surface-variant hover:bg-surface-container-high"
-              }`}
-            >
-              Sin definir
-            </button>
           </div>
         </div>
       )}

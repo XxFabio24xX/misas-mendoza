@@ -185,6 +185,12 @@ export default async function DepartamentoPage({
                             <Snowflake className="h-3 w-3" />
                           )}
                           {bloque.temporada}
+                          {/* Sin temporada forzada se muestran las dos, con su rango (fijo, apto para caché) */}
+                          {!l.temporada_actual && (
+                            <span className="font-normal text-on-surface-variant">
+                              {bloque.temporada === "Invierno" ? " · del 1/4 al 30/9" : " · del 1/10 al 31/3"}
+                            </span>
+                          )}
                         </p>
                       )}
                       <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
