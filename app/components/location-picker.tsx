@@ -63,24 +63,42 @@ export default function LocationPicker({
   lat,
   lng,
   onChange,
+  centrarEnPunto = false,
+  zoom = 12,
+  className = "h-[300px] w-full rounded-lg",
 }: {
   lat?: number;
   lng?: number;
   onChange: (lat: number, lng: number) => void;
+  /** Arranca centrado en el pin en vez del centro de Mendoza. */
+  centrarEnPunto?: boolean;
+  zoom?: number;
+  className?: string;
 }) {
+  const hayPunto = lat !== undefined && lng !== undefined;
   return (
     <MapContainer
-      center={[-32.8908, -68.8272]}
-      zoom={12}
-      className="h-[300px] w-full rounded-lg"
+      center={centrarEnPunto && hayPunto ? [lat, lng] : [-32.8908, -68.8272]}
+      zoom={zoom}
+      className={className}
     >
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
       <ClickHandler onChange={onChange} />
-      {lat !== undefined && lng !== undefined && (
-        <Marker position={[lat, lng]} icon={icon} />
+      {hayPunto && (
+        <Marker
+          position={[lat, lng]}
+          icon={icon}
+          draggable
+          eventHandlers={{
+            dragend: (e) => {
+              const p = (e.target as L.Marker).getLatLng();
+              onChange(p.lat, p.lng);
+            },
+          }}
+        />
       )}
     </MapContainer>
   );
