@@ -4,6 +4,7 @@ import { Plus } from "lucide-react";
 import { createServerSupabaseClient } from "@/lib/supabase-server";
 import { traerTodas } from "@/lib/paginar";
 import { CapillasList } from "./capillas-list";
+import { AvisoAccion } from "@/app/admin/components/aviso-accion";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +13,7 @@ export default async function CapillasPage({
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
-  const enviado = (await searchParams).enviado;
+  const { enviado, guardado } = await searchParams;
   const supabase = await createServerSupabaseClient();
   const {
     data: { user },
@@ -39,12 +40,19 @@ export default async function CapillasPage({
 
   return (
     <div>
-      {(enviado === "alta" || enviado === "edicion") && (
-        <div className="mb-4 rounded-lg bg-primary/10 px-4 py-3 text-sm text-primary">
+      {enviado && (
+        <AvisoAccion tipo="enviado">
           {enviado === "alta"
-            ? "Tu solicitud de alta fue enviada. Un administrador de tu departamento la va a revisar."
-            : "Tu solicitud de edición fue enviada. Un administrador de tu departamento la va a revisar."}
-        </div>
+            ? "Tu propuesta de nueva capilla quedó pendiente: la revisa un administrador de tu departamento."
+            : enviado === "baja"
+              ? "Tu pedido de baja quedó pendiente: la capilla se quita cuando un administrador lo aprueba."
+              : "Tus cambios quedaron pendientes: se publican cuando un administrador de tu departamento los aprueba."}
+        </AvisoAccion>
+      )}
+      {guardado && (
+        <AvisoAccion tipo="guardado">
+          {guardado === "alta" ? "Capilla creada." : "Cambios guardados. Ya se ven en el sitio."}
+        </AvisoAccion>
       )}
       <div className="flex flex-col items-start gap-4 md:flex-row md:items-center md:justify-between">
         <div>

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { X } from "lucide-react";
 import { actualizarMensaje } from "./actions";
 import { TIPO_BADGE, type Mensaje } from "./mensajes-list";
+import { exigirOk } from "@/lib/resultado";
 
 const ESTADO_OPCIONES: { value: Mensaje["estado"]; label: string }[] = [
   { value: "nuevo", label: "Nuevo" },
@@ -32,7 +33,7 @@ export function MensajeDrawer({
     startTransition(async () => {
       setError(null);
       try {
-        await actualizarMensaje(mensaje.id, { estado: nuevoEstado });
+        exigirOk(await actualizarMensaje(mensaje.id, { estado: nuevoEstado }));
         router.refresh();
       } catch (e) {
         setError(e instanceof Error ? e.message : "No se pudo actualizar el estado.");
@@ -45,7 +46,7 @@ export function MensajeDrawer({
       setError(null);
       setGuardado(false);
       try {
-        await actualizarMensaje(mensaje.id, { notas_internas: notas });
+        exigirOk(await actualizarMensaje(mensaje.id, { notas_internas: notas }));
         setGuardado(true);
         router.refresh();
       } catch (e) {

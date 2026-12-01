@@ -1,5 +1,7 @@
 "use server";
 
+import { ejecutar, ErrorUsuario } from "@/lib/acciones";
+
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { revalidatePath } from "next/cache";
 import { requirePerfil, AuthError, type Perfil } from "@/lib/auth-server";
@@ -12,6 +14,7 @@ import {
   validarNota,
 } from "@/lib/noticias-server";
 import { mendozaAIso } from "@/lib/fecha-mendoza";
+import { aplicarCambios } from "@/lib/capilla-campos";
 
 /**
  * Fechas de un evento propuesto. Las solicitudes nuevas ya traen el instante
@@ -19,7 +22,7 @@ import { mendozaAIso } from "@/lib/fecha-mendoza";
  */
 function fechasEvento(datos: Record<string, unknown>) {
   const fecha_inicio = mendozaAIso(String(datos.fecha_inicio ?? ""));
-  if (!fecha_inicio) throw new Error("La fecha de inicio del evento no es válida.");
+  if (!fecha_inicio) throw new ErrorUsuario("La fecha de inicio del evento no es válida.");
   const fecha_fin = datos.fecha_fin ? mendozaAIso(String(datos.fecha_fin)) : null;
   return { fecha_inicio, fecha_fin };
 }
@@ -51,7 +54,7 @@ async function assertPuedeGestionarSolicitud(perfil: Perfil, solicitudId: string
     .eq("id", solicitudId)
     .maybeSingle();
 
-  if (!solicitud) throw new Error("La solicitud no existe.");
+  if (!solicitud) throw new ErrorUsuario("La solicitud no existe.");
 
   const departamento =
     (solicitud.lugares as { departamento?: string } | null)?.departamento ??
@@ -67,120 +70,181 @@ async function assertPuedeGestionarSolicitud(perfil: Perfil, solicitudId: string
  * desaparece junto con ella (FK lugar_id ON DELETE CASCADE).
  */
 export async function aprobarSolicitudBaja(solicitudId: string) {
-  const perfil = await requirePerfil();
-  await assertPuedeGestionarSolicitud(perfil, solicitudId);
+  return ejecutar(async () => {
+    const perfil = await requirePerfil();
+    await assertPuedeGestionarSolicitud(perfil, solicitudId);
 
-  const { data: solicitud } = await supabaseAdmin
-    .from("solicitudes")
-    .select("lugar_id, campo_editado, datos_propuestos, estado")
-    .eq("id", solicitudId)
-    .maybeSingle();
+    const { data: solicitud } = await supabaseAdmin
+      .from("solicitudes")
+      .select("lugar_id, campo_editado, datos_propuestos, estado")
+      .eq("id", solicitudId)
+      .maybeSingle();
 
-  if (!solicitud) throw new Error("La solicitud no existe.");
-  if (solicitud.estado !== "pendiente") {
-    throw new Error("La solicitud ya fue resuelta.");
-  }
+    if (!solicitud) throw new ErrorUsuario("La solicitud no existe.");
+    if (solicitud.estado !== "pendiente") {
+      throw new ErrorUsuario("La solicitud ya fue resuelta.");
+    }
 
-  if (solicitud.campo_editado === "articulo") {
-    const datos = solicitud.datos_propuestos as Record<string, unknown>;
-    await borrarNotaEnBd(datos.articulo_id as string);
-    await marcarAprobada(solicitudId, perfil.id);
-    revalidarNoticias();
-    return;
-  }
+    if (solicitud.campo_editado === "articulo") {
+      const datos = solicitud.datos_propuestos as Record<string, unknown>;
+      await borrarNotaEnBd(datos.articulo_id as string);
+      await marcarAprobada(solicitudId, perfil.id);
+      revalidarNoticias();
+      return;
+    }
 
-  if (solicitud.campo_editado === "evento") {
-    const datos = solicitud.datos_propuestos as Record<string, unknown>;
+    if (solicitud.campo_editado === "evento") {
+      const datos = solicitud.datos_propuestos as Record<string, unknown>;
+      const { error } = await supabaseAdmin
+        .from("eventos")
+        .delete()
+        .eq("id", datos.evento_id as string);
+      if (error) throw new Error(error.message);
+
+      // A diferencia de la baja de capilla, acá no hay FK con CASCADE que
+      // borre la solicitud sola — hay que marcarla aprobada a mano.
+      await supabaseAdmin
+        .from("solicitudes")
+        .update({ estado: "aprobada", revisado_por: perfil.id })
+        .eq("id", solicitudId);
+
+      revalidatePath("/admin/solicitudes");
+      revalidatePath("/admin/eventos");
+      revalidatePath("/noticias"); // la Agenda vive en la portada de Noticias
+      return;
+    }
+
     const { error } = await supabaseAdmin
-      .from("eventos")
+      .from("lugares")
       .delete()
-      .eq("id", datos.evento_id as string);
+      .eq("id", solicitud.lugar_id);
     if (error) throw new Error(error.message);
 
-    // A diferencia de la baja de capilla, acá no hay FK con CASCADE que
-    // borre la solicitud sola — hay que marcarla aprobada a mano.
-    await supabaseAdmin
-      .from("solicitudes")
-      .update({ estado: "aprobada", revisado_por: perfil.id })
-      .eq("id", solicitudId);
-
     revalidatePath("/admin/solicitudes");
-    revalidatePath("/admin/eventos");
-    revalidatePath("/noticias"); // la Agenda vive en la portada de Noticias
-    return;
-  }
-
-  const { error } = await supabaseAdmin
-    .from("lugares")
-    .delete()
-    .eq("id", solicitud.lugar_id);
-  if (error) throw new Error(error.message);
-
-  revalidatePath("/admin/solicitudes");
-  revalidatePath("/admin/capillas");
-  revalidatePath("/admin");
-  revalidatePath("/");
-  revalidatePath("/mapa");
-  revalidatePath("/capilla/[slug]", "page");
-  revalidatePath("/capillas", "layout");
+    revalidatePath("/admin/capillas");
+    revalidatePath("/admin");
+    revalidatePath("/");
+    revalidatePath("/mapa");
+    revalidatePath("/capilla/[slug]", "page");
+    revalidatePath("/capillas", "layout");
+  });
 }
 
-export async function rechazarSolicitudBaja(solicitudId: string) {
-  const perfil = await requirePerfil();
-  await assertPuedeGestionarSolicitud(perfil, solicitudId);
+export async function rechazarSolicitudBaja(solicitudId: string, motivo?: string) {
+  return ejecutar(async () => {
+    const perfil = await requirePerfil();
+    await assertPuedeGestionarSolicitud(perfil, solicitudId);
 
-  const { error } = await supabaseAdmin
-    .from("solicitudes")
-    .update({ estado: "rechazada" })
-    .eq("id", solicitudId)
-    .eq("estado", "pendiente");
-  if (error) throw new Error(error.message);
+    const { data, error } = await supabaseAdmin
+      .from("solicitudes")
+      .update({
+        estado: "rechazada",
+        revisado_por: perfil.id,
+        motivo_rechazo: (motivo ?? "").trim().slice(0, 1000) || null,
+      })
+      .eq("id", solicitudId)
+      .eq("estado", "pendiente")
+      .select("id");
+    if (error) throw new Error(error.message);
+    if (!data?.length) throw new ErrorUsuario("La solicitud ya fue resuelta.");
 
-  revalidatePath("/admin/solicitudes");
+    revalidatePath("/admin/solicitudes");
+    revalidatePath("/admin/mis-solicitudes");
+    revalidatePath("/admin");
+  });
 }
 
 /** Aprueba una solicitud de alta: crea la capilla con los datos propuestos. */
 export async function aprobarSolicitudAlta(solicitudId: string) {
-  const perfil = await requirePerfil();
-  await assertPuedeGestionarSolicitud(perfil, solicitudId);
+  return ejecutar(async () => {
+    const perfil = await requirePerfil();
+    await assertPuedeGestionarSolicitud(perfil, solicitudId);
 
-  const { data: solicitud } = await supabaseAdmin
-    .from("solicitudes")
-    .select("campo_editado, datos_propuestos, estado")
-    .eq("id", solicitudId)
-    .maybeSingle();
-
-  if (!solicitud) throw new Error("La solicitud no existe.");
-  if (solicitud.estado !== "pendiente") {
-    throw new Error("La solicitud ya fue resuelta.");
-  }
-
-  const datos = solicitud.datos_propuestos as Record<string, unknown>;
-
-  if (solicitud.campo_editado === "articulo") {
-    const { data: s } = await supabaseAdmin
+    const { data: solicitud } = await supabaseAdmin
       .from("solicitudes")
-      .select("solicitado_por")
+      .select("campo_editado, datos_propuestos, estado")
       .eq("id", solicitudId)
       .maybeSingle();
-    await insertarNota(validarNota(datos), (s?.solicitado_por as string | null) ?? null);
-    await marcarAprobada(solicitudId, perfil.id);
-    revalidarNoticias();
-    return;
-  }
 
-  if (solicitud.campo_editado === "evento") {
-    const { error } = await supabaseAdmin.from("eventos").insert({
-      titulo: datos.titulo,
-      tipo: datos.tipo,
-      departamento: datos.departamento,
-      lugar_id: datos.lugar_id ?? null,
-      ubicacion: (datos.ubicacion as string | null) ?? "",
-      descripcion: datos.descripcion,
-      ...fechasEvento(datos),
-      activo: datos.activo ?? true,
+    if (!solicitud) throw new ErrorUsuario("La solicitud no existe.");
+    if (solicitud.estado !== "pendiente") {
+      throw new ErrorUsuario("La solicitud ya fue resuelta.");
+    }
+
+    const datos = solicitud.datos_propuestos as Record<string, unknown>;
+
+    if (solicitud.campo_editado === "articulo") {
+      const { data: s } = await supabaseAdmin
+        .from("solicitudes")
+        .select("solicitado_por")
+        .eq("id", solicitudId)
+        .maybeSingle();
+      await insertarNota(validarNota(datos), (s?.solicitado_por as string | null) ?? null);
+      await marcarAprobada(solicitudId, perfil.id);
+      revalidarNoticias();
+      return;
+    }
+
+    if (solicitud.campo_editado === "evento") {
+      const { error } = await supabaseAdmin.from("eventos").insert({
+        titulo: datos.titulo,
+        tipo: datos.tipo,
+        departamento: datos.departamento,
+        lugar_id: datos.lugar_id ?? null,
+        ubicacion: (datos.ubicacion as string | null) ?? "",
+        descripcion: datos.descripcion,
+        ...fechasEvento(datos),
+        activo: datos.activo ?? true,
+      });
+      if (error) throw new Error(error.message);
+
+      await supabaseAdmin
+        .from("solicitudes")
+        .update({ estado: "aprobada", revisado_por: perfil.id })
+        .eq("id", solicitudId);
+
+      revalidatePath("/admin/solicitudes");
+      revalidatePath("/admin/eventos");
+      revalidatePath("/noticias"); // la Agenda vive en la portada de Noticias
+      return;
+    }
+
+    const { data: lugar, error } = await supabaseAdmin.rpc("crear_lugar", {
+      p_nombre: datos.nombre,
+      p_tipo: datos.tipo,
+      p_departamento: datos.departamento,
+      p_direccion: datos.direccion,
+      p_lat: datos.lat,
+      p_lng: datos.lng,
+      p_decanato: datos.decanato ?? null,
+      p_telefono: datos.telefono ?? null,
+      p_email: datos.email ?? null,
+      p_sitio_web: datos.sitio_web ?? null,
+      p_horario_secretaria: datos.horario_secretaria ?? null,
+      p_descripcion: datos.descripcion ?? null,
+      p_imagen_url: datos.imagen_url ?? null,
+      p_hay_confesiones: datos.hay_confesiones ?? false,
+      p_activo: datos.activo ?? true,
+      p_notas_horarios: datos.notas_horarios ?? null,
+      p_recibe_caritas: datos.recibe_caritas ?? false,
     });
     if (error) throw new Error(error.message);
+
+    const lugarId = (lugar as { id?: string } | null)?.id;
+    const horarios = (datos.horarios as HorarioData[] | undefined) ?? [];
+    if (lugarId && horarios.length > 0) {
+      const rows = horarios.map((h) => ({
+        lugar_id: lugarId,
+        dia_semana: h.tipo === "semanal" ? h.dia_semana : null,
+        dia_mes: h.tipo === "mensual" ? h.dia_mes : null,
+        hora: h.hora,
+        temporada: h.temporada,
+        tipo_actividad: "Misa",
+        reemplaza_dia: h.tipo === "mensual" ? (h.reemplaza_dia ?? false) : false,
+        observacion: h.observacion ?? null,
+      }));
+      await supabaseAdmin.from("horarios").insert(rows);
+    }
 
     await supabaseAdmin
       .from("solicitudes")
@@ -188,59 +252,12 @@ export async function aprobarSolicitudAlta(solicitudId: string) {
       .eq("id", solicitudId);
 
     revalidatePath("/admin/solicitudes");
-    revalidatePath("/admin/eventos");
-    revalidatePath("/noticias"); // la Agenda vive en la portada de Noticias
-    return;
-  }
-
-  const { data: lugar, error } = await supabaseAdmin.rpc("crear_lugar", {
-    p_nombre: datos.nombre,
-    p_tipo: datos.tipo,
-    p_departamento: datos.departamento,
-    p_direccion: datos.direccion,
-    p_lat: datos.lat,
-    p_lng: datos.lng,
-    p_decanato: datos.decanato ?? null,
-    p_telefono: datos.telefono ?? null,
-    p_email: datos.email ?? null,
-    p_sitio_web: datos.sitio_web ?? null,
-    p_horario_secretaria: datos.horario_secretaria ?? null,
-    p_descripcion: datos.descripcion ?? null,
-    p_imagen_url: datos.imagen_url ?? null,
-    p_hay_confesiones: datos.hay_confesiones ?? false,
-    p_activo: datos.activo ?? true,
-    p_notas_horarios: datos.notas_horarios ?? null,
-    p_recibe_caritas: datos.recibe_caritas ?? false,
+    revalidatePath("/admin/capillas");
+    revalidatePath("/admin");
+    revalidatePath("/");
+    revalidatePath("/mapa");
+    revalidatePath("/capillas", "layout");
   });
-  if (error) throw new Error(error.message);
-
-  const lugarId = (lugar as { id?: string } | null)?.id;
-  const horarios = (datos.horarios as HorarioData[] | undefined) ?? [];
-  if (lugarId && horarios.length > 0) {
-    const rows = horarios.map((h) => ({
-      lugar_id: lugarId,
-      dia_semana: h.tipo === "semanal" ? h.dia_semana : null,
-      dia_mes: h.tipo === "mensual" ? h.dia_mes : null,
-      hora: h.hora,
-      temporada: h.temporada,
-      tipo_actividad: "Misa",
-      reemplaza_dia: h.tipo === "mensual" ? (h.reemplaza_dia ?? false) : false,
-      observacion: h.observacion ?? null,
-    }));
-    await supabaseAdmin.from("horarios").insert(rows);
-  }
-
-  await supabaseAdmin
-    .from("solicitudes")
-    .update({ estado: "aprobada", revisado_por: perfil.id })
-    .eq("id", solicitudId);
-
-  revalidatePath("/admin/solicitudes");
-  revalidatePath("/admin/capillas");
-  revalidatePath("/admin");
-  revalidatePath("/");
-  revalidatePath("/mapa");
-  revalidatePath("/capillas", "layout");
 }
 
 /**
@@ -288,93 +305,106 @@ async function aplicarSolicitudHorario(datos: Record<string, unknown>) {
     return;
   }
 
-  throw new Error(`Acción de horario desconocida: ${accion}`);
+  throw new ErrorUsuario(`Acción de horario desconocida: ${accion}`);
 }
 
 /** Aprueba una solicitud de edición: aplica los datos propuestos a la capilla existente. */
 export async function aprobarSolicitudEdicion(solicitudId: string) {
-  const perfil = await requirePerfil();
-  await assertPuedeGestionarSolicitud(perfil, solicitudId);
+  return ejecutar(async () => {
+    const perfil = await requirePerfil();
+    await assertPuedeGestionarSolicitud(perfil, solicitudId);
 
-  const { data: solicitud } = await supabaseAdmin
-    .from("solicitudes")
-    .select("lugar_id, campo_editado, datos_propuestos, estado")
-    .eq("id", solicitudId)
-    .maybeSingle();
+    const { data: solicitud } = await supabaseAdmin
+      .from("solicitudes")
+      .select("lugar_id, campo_editado, datos_propuestos, estado")
+      .eq("id", solicitudId)
+      .maybeSingle();
 
-  if (!solicitud) throw new Error("La solicitud no existe.");
-  if (solicitud.estado !== "pendiente") {
-    throw new Error("La solicitud ya fue resuelta.");
-  }
+    if (!solicitud) throw new ErrorUsuario("La solicitud no existe.");
+    if (solicitud.estado !== "pendiente") {
+      throw new ErrorUsuario("La solicitud ya fue resuelta.");
+    }
 
-  const datos = solicitud.datos_propuestos as Record<string, unknown>;
+    const datos = solicitud.datos_propuestos as Record<string, unknown>;
 
-  if (solicitud.campo_editado === "articulo") {
-    await actualizarNotaEnBd(datos.articulo_id as string, validarNota(datos));
-    await marcarAprobada(solicitudId, perfil.id);
-    revalidarNoticias();
-    return;
-  }
+    if (solicitud.campo_editado === "articulo") {
+      await actualizarNotaEnBd(datos.articulo_id as string, validarNota(datos));
+      await marcarAprobada(solicitudId, perfil.id);
+      revalidarNoticias();
+      return;
+    }
 
-  if (solicitud.campo_editado === "horarios") {
-    await aplicarSolicitudHorario(datos);
-  } else if (solicitud.campo_editado === "evento") {
-    const { error } = await supabaseAdmin
-      .from("eventos")
-      .update({
-        titulo: datos.titulo,
-        tipo: datos.tipo,
-        departamento: datos.departamento,
-        lugar_id: datos.lugar_id ?? null,
-        ubicacion: (datos.ubicacion as string | null) ?? "",
-        descripcion: datos.descripcion,
-        ...fechasEvento(datos),
-        activo: datos.activo ?? true,
-      })
-      .eq("id", datos.evento_id as string);
-    if (error) throw new Error(error.message);
-  } else {
-    const { error } = await supabaseAdmin.rpc("actualizar_lugar", {
-      p_id: solicitud.lugar_id,
-      p_nombre: datos.nombre,
-      p_tipo: datos.tipo,
-      p_departamento: datos.departamento,
-      p_direccion: datos.direccion,
-      p_lat: datos.lat,
-      p_lng: datos.lng,
-      p_decanato: datos.decanato ?? null,
-      p_telefono: datos.telefono ?? null,
-      p_email: datos.email ?? null,
-      p_sitio_web: datos.sitio_web ?? null,
-      p_horario_secretaria: datos.horario_secretaria ?? null,
-      p_descripcion: datos.descripcion ?? null,
-      p_imagen_url: datos.imagen_url ?? null,
-      p_hay_confesiones: datos.hay_confesiones ?? false,
-      p_activo: datos.activo ?? true,
-      p_notas_horarios: datos.notas_horarios ?? null,
-      p_recibe_caritas: datos.recibe_caritas ?? false,
-    });
-    if (error) throw new Error(error.message);
-    // Los horarios no se tocan: una edición de capilla trae solo sus datos. Los
-    // horarios se proponen uno por uno (campo_editado === "horarios").
-  }
+    if (solicitud.campo_editado === "horarios") {
+      await aplicarSolicitudHorario(datos);
+    } else if (solicitud.campo_editado === "evento") {
+      const { error } = await supabaseAdmin
+        .from("eventos")
+        .update({
+          titulo: datos.titulo,
+          tipo: datos.tipo,
+          departamento: datos.departamento,
+          lugar_id: datos.lugar_id ?? null,
+          ubicacion: (datos.ubicacion as string | null) ?? "",
+          descripcion: datos.descripcion,
+          ...fechasEvento(datos),
+          activo: datos.activo ?? true,
+        })
+        .eq("id", datos.evento_id as string);
+      if (error) throw new Error(error.message);
+    } else {
+      const { data: actual } = await supabaseAdmin
+        .from("lugares")
+        .select("*")
+        .eq("id", solicitud.lugar_id)
+        .maybeSingle();
+      if (!actual) throw new ErrorUsuario("La capilla ya no existe.");
+      // Solo los campos que cambió el editor, sobre los datos de hoy.
+      const final = aplicarCambios(actual, datos);
+      const { error } = await supabaseAdmin.rpc("actualizar_lugar", {
+        p_id: solicitud.lugar_id,
+        p_nombre: final.nombre,
+        p_tipo: final.tipo,
+        p_departamento: final.departamento,
+        p_direccion: final.direccion,
+        p_lat: final.lat,
+        p_lng: final.lng,
+        p_decanato: final.decanato ?? null,
+        p_telefono: final.telefono ?? null,
+        p_email: final.email ?? null,
+        p_sitio_web: final.sitio_web ?? null,
+        p_horario_secretaria: final.horario_secretaria ?? null,
+        p_descripcion: final.descripcion ?? null,
+        p_imagen_url: final.imagen_url ?? null,
+        p_hay_confesiones: final.hay_confesiones ?? false,
+        p_activo: final.activo ?? true,
+        p_notas_horarios: final.notas_horarios ?? null,
+        p_recibe_caritas: final.recibe_caritas ?? false,
+        // Sin esto la RPC vuelve a 'sin_verificar' (es su valor por defecto) y
+        // aprobar cualquier edición borraba la verificación de la capilla.
+        p_estado_verificacion: final.estado_verificacion ?? "sin_verificar",
+      });
+      if (error) throw new Error(error.message);
+      // Los horarios no se tocan: una edición de capilla trae solo sus datos. Los
+      // horarios se proponen uno por uno (campo_editado === "horarios").
+    }
 
-  await supabaseAdmin
-    .from("solicitudes")
-    .update({ estado: "aprobada", revisado_por: perfil.id })
-    .eq("id", solicitudId);
+    await supabaseAdmin
+      .from("solicitudes")
+      .update({ estado: "aprobada", revisado_por: perfil.id })
+      .eq("id", solicitudId);
 
-  revalidatePath("/admin/solicitudes");
-  revalidatePath("/admin/capillas");
-  if (solicitud.lugar_id) {
-    revalidatePath(`/admin/capillas/${solicitud.lugar_id}/horarios`);
-  }
-  if (solicitud.campo_editado === "evento") {
-    revalidatePath("/admin/eventos");
-    revalidatePath("/noticias"); // la Agenda vive en la portada de Noticias
-  }
-  revalidatePath("/capilla/[slug]", "page");
-  revalidatePath("/");
-  revalidatePath("/mapa");
-  revalidatePath("/capillas", "layout");
+    revalidatePath("/admin/solicitudes");
+    revalidatePath("/admin/capillas");
+    if (solicitud.lugar_id) {
+      revalidatePath(`/admin/capillas/${solicitud.lugar_id}/horarios`);
+    }
+    if (solicitud.campo_editado === "evento") {
+      revalidatePath("/admin/eventos");
+      revalidatePath("/noticias"); // la Agenda vive en la portada de Noticias
+    }
+    revalidatePath("/capilla/[slug]", "page");
+    revalidatePath("/");
+    revalidatePath("/mapa");
+    revalidatePath("/capillas", "layout");
+  });
 }

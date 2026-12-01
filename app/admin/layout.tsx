@@ -102,11 +102,20 @@ const editorNavItems: NavItem[] = [
   },
 ];
 
-const mobileTabs = [
+// Barra inferior del celular: lo que cada rol usa más. El resto (Noticias,
+// Voluntarios, Salir…) queda en el menú "Más", así no se cierra sesión sin querer.
+const mobileTabsAdmin: NavItem[] = [
   { href: "/admin", label: "Panel", icon: LayoutDashboard },
   { href: "/admin/capillas", label: "Capillas", icon: Church },
-  { href: "/admin/noticias", label: "Noticias", icon: Newspaper },
+  { href: "/admin/solicitudes", label: "Solicitudes", icon: Inbox },
+  { href: "/admin/mensajes", label: "Mensajes", icon: MessageSquare },
+];
+
+const mobileTabsEditor: NavItem[] = [
+  { href: "/admin", label: "Panel", icon: LayoutDashboard },
+  { href: "/admin/capillas", label: "Capillas", icon: Church },
   { href: "/admin/eventos", label: "Agenda", icon: Calendar },
+  { href: "/admin/mis-solicitudes", label: "Propuestas", icon: ListChecks },
 ];
 
 export default function AdminLayout({
@@ -192,6 +201,14 @@ export default function AdminLayout({
 
   const closeDrawer = () => setDrawerOpen(false);
 
+  const contadorDe = (href: string) =>
+    href === "/admin/solicitudes" ? pendientes : href === "/admin/mensajes" ? mensajesNuevos : 0;
+  const etiquetaConContador = (item: { href: string; label: string }) => {
+    const n = contadorDe(item.href);
+    if (!n) return item.label;
+    return `${item.label}, ${n} ${item.href === "/admin/mensajes" ? (n === 1 ? "nuevo" : "nuevos") : n === 1 ? "pendiente" : "pendientes"}`;
+  };
+
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
@@ -254,7 +271,7 @@ export default function AdminLayout({
                 key={item.href}
                 href={item.href}
                 title={item.tooltip}
-                aria-label={item.label}
+                aria-label={etiquetaConContador(item)}
                 aria-current={isActive ? "page" : undefined}
                 className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                   isActive
@@ -305,10 +322,13 @@ export default function AdminLayout({
         <div className="flex w-full items-center justify-between border-b border-outline-variant/30 bg-surface-container/95 px-4 py-3 backdrop-blur-md lg:hidden">
           <button
             onClick={() => setDrawerOpen(true)}
-            className="rounded-md p-1.5 text-on-surface transition-colors hover:bg-surface-container"
-            aria-label="Abrir menú"
+            className="relative rounded-md p-2.5 text-on-surface transition-colors hover:bg-surface-container"
+            aria-label={pendientes + mensajesNuevos > 0 ? "Abrir menú (hay pendientes)" : "Abrir menú"}
           >
             <Menu className="h-5 w-5" />
+            {pendientes + mensajesNuevos > 0 && (
+              <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-error ring-2 ring-surface-container" aria-hidden="true" />
+            )}
           </button>
           <span className="text-sm font-semibold text-on-surface">
             Panel Admin
@@ -322,48 +342,40 @@ export default function AdminLayout({
 
         {/* z-1100: por encima de los panes de Leaflet del minimapa de ubicación */}
         <nav className="fixed bottom-0 left-0 right-0 z-1100 border-t border-outline-variant/30 bg-surface-container lg:hidden">
-          <div className="flex items-center justify-around py-1.5">
-            {mobileTabs.map((tab) => {
+          <div className="flex items-stretch justify-around pb-safe">
+            {(isAdmin || perfil?.rol === "admin_departamento" ? mobileTabsAdmin : mobileTabsEditor).map((tab) => {
               const isActive =
                 tab.href === "/admin"
                   ? pathname === "/admin"
                   : pathname.startsWith(tab.href);
+              const n = contadorDe(tab.href);
               return (
                 <Link
                   key={tab.href}
                   href={tab.href}
-                  aria-label={tab.label}
+                  aria-label={etiquetaConContador(tab)}
                   aria-current={isActive ? "page" : undefined}
-                  className={`flex flex-col items-center gap-0.5 px-3 py-1 ${
+                  className={`relative flex min-h-14 min-w-16 flex-col items-center justify-center gap-0.5 px-2 ${
                     isActive ? "text-primary" : "text-on-surface-variant"
                   }`}
                 >
                   <tab.icon className="h-5 w-5" />
-                  <span className="text-[10px] font-medium">{tab.label}</span>
+                  <span className="text-xs font-medium">{tab.label}</span>
+                  {n > 0 && (
+                    <span className="absolute right-2 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-error px-1 text-[11px] font-semibold text-on-error" aria-hidden="true">
+                      {n > 99 ? "99+" : n}
+                    </span>
+                  )}
                 </Link>
               );
             })}
-            {isAdmin && (
-              <Link
-                href="/admin/voluntarios"
-                aria-label="Voluntarios"
-                aria-current={pathname.startsWith("/admin/voluntarios") ? "page" : undefined}
-                className={`flex flex-col items-center gap-0.5 px-3 py-1 ${
-                  pathname.startsWith("/admin/voluntarios")
-                    ? "text-primary"
-                    : "text-on-surface-variant"
-                }`}
-              >
-                <Users className="h-5 w-5" />
-                <span className="text-[10px] font-medium">Voluntarios</span>
-              </Link>
-            )}
             <button
-              onClick={handleLogout}
-              className="flex flex-col items-center gap-0.5 px-3 py-1 text-on-surface-variant"
+              onClick={() => setDrawerOpen(true)}
+              aria-label="Más opciones"
+              className="flex min-h-14 min-w-16 flex-col items-center justify-center gap-0.5 px-2 text-on-surface-variant"
             >
-              <LogOut className="h-5 w-5" />
-              <span className="text-[10px] font-medium">Salir</span>
+              <Menu className="h-5 w-5" />
+              <span className="text-xs font-medium">Más</span>
             </button>
           </div>
         </nav>
@@ -429,7 +441,7 @@ export default function AdminLayout({
                     href={item.href}
                     onClick={closeDrawer}
                     title={item.tooltip}
-                    aria-label={item.label}
+                    aria-label={etiquetaConContador(item)}
                     aria-current={isActive ? "page" : undefined}
                     className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                       isActive

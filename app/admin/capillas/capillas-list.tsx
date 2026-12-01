@@ -8,6 +8,7 @@ import { eliminarCapilla, solicitarBajaCapilla } from "./actions";
 import ConfirmDialog from "@/app/components/confirm-dialog";
 import SolicitudBajaDialog from "@/app/components/solicitud-baja-dialog";
 import { findNextMisa, normalizeText, temporadaEfectiva } from "@/lib/misas-utils";
+import { exigirOk } from "@/lib/resultado";
 
 type Lugar = {
   id: string;
@@ -88,7 +89,7 @@ export function CapillasList({
     setDeleting(true);
     setDeleteError(null);
     try {
-      await eliminarCapilla(id);
+      exigirOk(await eliminarCapilla(id));
       router.refresh();
     } catch (e) {
       setDeleteError(e instanceof Error ? e.message : "Error al eliminar");
@@ -102,7 +103,7 @@ export function CapillasList({
     setBajaLoading(true);
     setBajaError(null);
     try {
-      await solicitarBajaCapilla(bajaTarget, motivo);
+      exigirOk(await solicitarBajaCapilla(bajaTarget, motivo));
       setBajaTarget(null);
       setBajaSuccess("Solicitud enviada al administrador.");
     } catch (e) {
@@ -343,7 +344,7 @@ export function CapillasList({
       <ConfirmDialog
         open={deleteTarget !== null}
         title="Eliminar capilla"
-        message="¿Estás seguro? Esta acción no se puede deshacer."
+        message={`"${initialLugares.find((l) => l.id === deleteTarget)?.nombre ?? ""}" se va a borrar junto con todos sus horarios, y no se puede deshacer. Si solo querés sacarla del sitio por un tiempo, editala y desmarcá "Visible en el sitio".`}
         loading={deleting}
         onConfirm={() => deleteTarget && handleDelete(deleteTarget)}
         onCancel={() => setDeleteTarget(null)}

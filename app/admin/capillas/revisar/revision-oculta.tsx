@@ -7,6 +7,8 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, CheckCircle2, Clock, ExternalLink, Loader2, MapPin, Phone, Save } from "lucide-react";
 import { agruparPorDias } from "@/lib/misas-utils";
 import { revisarCapillaOculta } from "../actions";
+import { useAvisoCambiosSinGuardar } from "@/hooks/useAvisoCambiosSinGuardar";
+import { exigirOk } from "@/lib/resultado";
 
 // Leaflet toca window al importarse: siempre sin SSR.
 const LocationPicker = dynamic(() => import("@/app/components/location-picker"), {
@@ -45,6 +47,8 @@ export function RevisionOculta({
   const [movido, setMovido] = useState(false);
   const [mensaje, setMensaje] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
   const [pendiente, startTransition] = useTransition();
+  // "Saltear" o "Anterior" con el pin movido sin guardar: avisar antes de perderlo.
+  useAvisoCambiosSinGuardar(movido);
 
   // La descripción que dejó la carga trae la parroquia y un aviso de "ubicación aproximada".
   const [parroquia, aviso] = (lugar.descripcion ?? "").split(/\s*(?=Ubicación aproximada)/);
@@ -58,7 +62,7 @@ export function RevisionOculta({
     setMensaje(null);
     startTransition(async () => {
       try {
-        await revisarCapillaOculta(lugar.id, lat, lng, activar);
+        exigirOk(await revisarCapillaOculta(lugar.id, lat, lng, activar));
         if (activar) {
           router.push(siguienteId && siguienteId !== lugar.id ? `/admin/capillas/revisar?id=${siguienteId}` : "/admin/capillas/revisar");
           router.refresh();

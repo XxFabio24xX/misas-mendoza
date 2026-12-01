@@ -10,6 +10,7 @@ import { eliminarEvento } from "@/app/admin/eventos/actions";
 import { tipoEventoColor, tipoEventoLabel } from "@/lib/eventos-tipos";
 import { normalizeText } from "@/lib/misas-utils";
 import ConfirmDialog from "@/app/components/confirm-dialog";
+import { exigirOk } from "@/lib/resultado";
 
 type Evento = {
   id: string;
@@ -35,18 +36,20 @@ function formatFecha(inicio: string, fin?: string): string {
   return `${format(s, "EEE d MMM", { locale: es })} - ${format(e, "EEE d MMM", { locale: es })}`;
 }
 
-export function EventosList({ initialEventos }: { initialEventos: Evento[] }) {
+export function EventosList({ initialEventos, esEditor = false }: { initialEventos: Evento[]; esEditor?: boolean }) {
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [pedidoEnviado, setPedidoEnviado] = useState(false);
 
   const handleDelete = async (id: string) => {
     setDeleting(true);
     setDeleteError(null);
     try {
-      await eliminarEvento(id);
+      const r = exigirOk(await eliminarEvento(id));
+      if (r.solicitud) setPedidoEnviado(true);
       router.refresh();
     } catch (e) {
       setDeleteError(e instanceof Error ? e.message : "Error al eliminar");
@@ -98,10 +101,24 @@ export function EventosList({ initialEventos }: { initialEventos: Evento[] }) {
         </div>
       )}
 
+      {pedidoEnviado && (
+        <p role="status" className="mt-4 rounded-lg bg-secondary-container px-4 py-3 text-sm text-on-secondary-container">
+          Pedido enviado: la actividad se quita cuando un administrador lo aprueba. Podés seguirlo en{" "}
+          <Link href="/admin/mis-solicitudes" className="font-medium underline">Mis solicitudes</Link>.
+        </p>
+      )}
+
       <ConfirmDialog
         open={deleteTarget !== null}
-        title="Eliminar evento"
-        message="¿Estás seguro? Esta acción no se puede deshacer."
+        title={esEditor ? "Pedir que se quite la actividad" : "Eliminar actividad"}
+        message={
+          esEditor
+            ? `"${initialEventos.find((e) => e.id === deleteTarget)?.titulo ?? ""}" se quita del sitio cuando un administrador apruebe tu pedido.`
+            : `"${initialEventos.find((e) => e.id === deleteTarget)?.titulo ?? ""}" se va a borrar y no se puede deshacer.`
+        }
+        confirmLabel={esEditor ? "Enviar pedido" : "Eliminar"}
+        variant={esEditor ? "primario" : "peligro"}
+        loadingLabel={esEditor ? "Enviando..." : "Eliminando..."}
         loading={deleting}
         onConfirm={() => deleteTarget && handleDelete(deleteTarget)}
         onCancel={() => setDeleteTarget(null)}

@@ -10,6 +10,7 @@ import { agregarHorario, editarHorario, eliminarHorario, setTemporadaActual } fr
 import { Breadcrumb } from "@/app/admin/components/breadcrumb";
 import { CandleLoader } from "@/app/components/candle-loader";
 import ConfirmDialog from "@/app/components/confirm-dialog";
+import { exigirOk } from "@/lib/resultado";
 
 const DIAS = [
   { value: 0, label: "Domingo", short: "Dom" },
@@ -223,13 +224,13 @@ export default function HorariosPage() {
           const fd = base();
           fd.set("dia_mes", String(diaMes));
           if (form.reemplaza) fd.set("reemplaza_dia", "on");
-          const result = await agregarHorario(id, fd);
+          const result = exigirOk(await agregarHorario(id, fd));
           if (result?.solicitud) esSolicitud = true;
         } else {
           for (const dia of [...form.dias].sort((a, b) => a - b)) {
             const fd = base();
             fd.set("dia_semana", String(dia));
-            const result = await agregarHorario(id, fd);
+            const result = exigirOk(await agregarHorario(id, fd));
             if (result?.solicitud) esSolicitud = true;
           }
         }
@@ -254,7 +255,7 @@ export default function HorariosPage() {
     setError(null);
     setSuccess(null);
     try {
-      const result = await eliminarHorario(horarioId, id);
+      const result = exigirOk(await eliminarHorario(horarioId, id));
       await fetchHorarios();
       setSuccess(
         result?.solicitud
@@ -297,7 +298,7 @@ export default function HorariosPage() {
     setError(null);
     setSuccess(null);
     try {
-      await setTemporadaActual(id, t);
+      exigirOk(await setTemporadaActual(id, t));
       setLugar({ ...lugar, temporada_actual: t });
       setSuccess(
         t
@@ -319,7 +320,7 @@ export default function HorariosPage() {
               setError(null);
               setSuccess(null);
               try {
-                const result = await editarHorario(h.id, id, fd);
+                const result = exigirOk(await editarHorario(h.id, id, fd));
                 setEditingId(null);
                 await fetchHorarios();
                 setSuccess(
@@ -811,8 +812,15 @@ export default function HorariosPage() {
 
       <ConfirmDialog
         open={horarioAEliminar !== null}
-        title="Eliminar horario"
-        message="¿Estás seguro? Esta acción no se puede deshacer."
+        title={esEditor ? "Pedir que se quite el horario" : "Eliminar horario"}
+        message={
+          esEditor
+            ? "El horario se quita cuando un administrador apruebe tu pedido."
+            : "El horario se borra del sitio. Esta acción no se puede deshacer."
+        }
+        confirmLabel={esEditor ? "Enviar pedido" : "Eliminar"}
+        variant={esEditor ? "primario" : "peligro"}
+        loadingLabel={esEditor ? "Enviando..." : "Eliminando..."}
         loading={eliminando}
         onConfirm={() => horarioAEliminar && handleDelete(horarioAEliminar)}
         onCancel={() => setHorarioAEliminar(null)}

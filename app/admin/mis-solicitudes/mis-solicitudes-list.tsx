@@ -50,9 +50,17 @@ export function MisSolicitudesList({ solicitudes }: { solicitudes: Solicitud[] }
                   {ESTADO_BADGE[s.estado].label}
                 </span>
               </p>
-              <p className="mt-2 text-xs text-on-surface-variant/70">
-                {format(new Date(s.created_at), "d MMM yyyy, HH:mm", { locale: es })}
+              <p className="mt-2 text-xs text-on-surface-variant">
+                Enviada el {format(new Date(s.created_at), "d MMM yyyy, HH:mm", { locale: es })}
+                {s.estado !== "pendiente" && s.revisor?.nombre_completo
+                  ? ` · ${s.estado === "rechazada" ? "rechazó" : "aprobó"} ${s.revisor.nombre_completo}`
+                  : ""}
               </p>
+              {s.estado === "rechazada" && (
+                <p className="mt-2 rounded-lg bg-error-container/60 px-3 py-2 text-sm text-on-error-container">
+                  {s.motivo_rechazo ? `Motivo: ${s.motivo_rechazo}` : "No dejaron un motivo. Consultalo con el administrador de tu departamento."}
+                </p>
+              )}
             </div>
 
             <button

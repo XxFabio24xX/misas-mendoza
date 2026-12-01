@@ -25,7 +25,7 @@ export default async function MisSolicitudesPage() {
   const { data, error } = await supabase
     .from("solicitudes")
     .select(
-      "id, tipo, motivo, campo_editado, estado, created_at, datos_propuestos, lugares(nombre, departamento), perfiles!solicitado_por(nombre_completo, email)",
+      "id, tipo, motivo, motivo_rechazo, campo_editado, estado, created_at, datos_propuestos, lugares(*), perfiles!solicitado_por(nombre_completo, email), revisor:perfiles!revisado_por(nombre_completo)",
     )
     .eq("solicitado_por", perfil.id)
     .order("created_at", { ascending: false });

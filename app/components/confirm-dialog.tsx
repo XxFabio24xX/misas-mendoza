@@ -1,13 +1,19 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { AlertTriangle, Loader2, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Loader2, X } from "lucide-react";
 
 type ConfirmDialogProps = {
   open: boolean;
   title: string;
   message: string;
   confirmLabel?: string;
+  /** Texto del botón mientras la acción corre. */
+  loadingLabel?: string;
+  /** "peligro" (rojo, para borrar) o "primario" (aprobar, enviar, crear). */
+  variant?: "peligro" | "primario";
+  /** Contenido extra entre el mensaje y los botones (por ejemplo un motivo). */
+  children?: React.ReactNode;
   loading?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
@@ -18,6 +24,9 @@ export default function ConfirmDialog({
   title,
   message,
   confirmLabel = "Eliminar",
+  variant = "peligro",
+  loadingLabel = variant === "peligro" ? "Eliminando..." : "Procesando...",
+  children,
   loading = false,
   onConfirm,
   onCancel,
@@ -44,9 +53,15 @@ export default function ConfirmDialog({
     >
       <div className="flex items-start justify-between">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-error-container/50">
-            <AlertTriangle className="h-5 w-5 text-error" />
-          </div>
+          {variant === "peligro" ? (
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-error-container/50">
+              <AlertTriangle className="h-5 w-5 text-error" />
+            </div>
+          ) : (
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10">
+              <CheckCircle2 className="h-5 w-5 text-primary" />
+            </div>
+          )}
           <h3 id="confirm-dialog-title" className="text-lg font-semibold text-on-surface">
             {title}
           </h3>
@@ -60,6 +75,7 @@ export default function ConfirmDialog({
         </button>
       </div>
       <p className="mt-3 text-sm text-on-surface-variant">{message}</p>
+      {children}
       <div className="mt-6 flex items-center gap-3">
         <button
           onClick={onCancel}
@@ -71,10 +87,14 @@ export default function ConfirmDialog({
         <button
           onClick={onConfirm}
           disabled={loading}
-          className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-error px-4 py-2.5 text-sm font-medium text-on-error transition-colors hover:bg-error/90 disabled:opacity-50"
+          className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium transition-colors disabled:opacity-50 ${
+            variant === "peligro"
+              ? "bg-error text-on-error hover:bg-error/90"
+              : "bg-primary text-on-primary hover:bg-primary-container hover:text-on-primary-container"
+          }`}
         >
           {loading ? (
-            <><Loader2 className="h-4 w-4 animate-spin" /> Eliminando...</>
+            <><Loader2 className="h-4 w-4 animate-spin" /> {loadingLabel}</>
           ) : (
             confirmLabel
           )}

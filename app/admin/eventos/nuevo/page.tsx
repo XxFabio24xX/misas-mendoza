@@ -11,6 +11,8 @@ import DateInputDMY from "@/app/components/date-input-dmy";
 import { crearEvento } from "../actions";
 import { Breadcrumb } from "@/app/admin/components/breadcrumb";
 import { CandleLoader } from "@/app/components/candle-loader";
+import { exigirOk } from "@/lib/resultado";
+import { useAvisoCambiosSinGuardar } from "@/hooks/useAvisoCambiosSinGuardar";
 
 const HORARIOS = Array.from({ length: 96 }, (_, i) => {
   const h = String(Math.floor(i / 4)).padStart(2, "0");
@@ -49,6 +51,8 @@ function NuevoEventoForm() {
   const duplicarId = searchParams.get("duplicar");
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [sucio, setSucio] = useState(false);
+  useAvisoCambiosSinGuardar(sucio);
   const [lugares, setLugares] = useState<Lugar[]>([]);
   const [departamento, setDepartamento] = useState("");
   const [lugarId, setLugarId] = useState("");
@@ -128,7 +132,7 @@ function NuevoEventoForm() {
         formData.set("fecha_fin", `${finDate || fechaDate}T${finTime || "23:59"}:00`);
       }
       try {
-        await crearEvento(formData);
+        exigirOk(await crearEvento(formData));
       } catch (e) {
         unstable_rethrow(e);
         setError(e instanceof Error ? e.message : "Error inesperado.");
@@ -168,7 +172,7 @@ function NuevoEventoForm() {
         </div>
       )}
 
-      <form action={handleSubmit} className="mt-6 space-y-5">
+      <form action={handleSubmit} onChange={() => setSucio(true)} className="mt-6 space-y-5">
         <div className="grid gap-5 md:grid-cols-2">
           <div className="md:col-span-2">
             <label htmlFor="titulo" className="text-sm font-medium text-on-surface">Título</label>
