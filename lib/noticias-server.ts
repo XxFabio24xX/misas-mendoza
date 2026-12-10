@@ -112,6 +112,6 @@ export function revalidarNoticias() {
   revalidatePath("/admin/noticias");
   revalidatePath("/admin");
   revalidatePath("/noticias");
-  revalidatePath("/noticias/[slug]", "page");
+  revalidatePath("/(public)/noticias/[slug]", "page");
   revalidatePath("/sitemap.xml");
 }

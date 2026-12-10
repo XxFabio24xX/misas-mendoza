@@ -145,8 +145,9 @@ export async function aprobarSolicitudBaja(solicitudId: string) {
     revalidatePath("/admin");
     revalidatePath("/");
     revalidatePath("/mapa");
-    revalidatePath("/capilla/[slug]", "page");
-    revalidatePath("/capillas", "layout");
+    revalidatePath("/(public)/capilla/[slug]", "page");
+    revalidatePath("/capillas");
+    revalidatePath("/(public)/capillas/[departamento]", "page");
   });
 }
 
@@ -276,7 +277,8 @@ export async function aprobarSolicitudAlta(solicitudId: string) {
     revalidatePath("/admin");
     revalidatePath("/");
     revalidatePath("/mapa");
-    revalidatePath("/capillas", "layout");
+    revalidatePath("/capillas");
+    revalidatePath("/(public)/capillas/[departamento]", "page");
   });
 }
 
@@ -422,9 +424,10 @@ export async function aprobarSolicitudEdicion(solicitudId: string) {
       revalidatePath("/admin/eventos");
       revalidatePath("/noticias"); // la Agenda vive en la portada de Noticias
     }
-    revalidatePath("/capilla/[slug]", "page");
+    revalidatePath("/(public)/capilla/[slug]", "page");
     revalidatePath("/");
     revalidatePath("/mapa");
-    revalidatePath("/capillas", "layout");
+    revalidatePath("/capillas");
+    revalidatePath("/(public)/capillas/[departamento]", "page");
   });
 }
