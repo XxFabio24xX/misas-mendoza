@@ -44,6 +44,7 @@ const ICONO: Record<Recurso, typeof Church> = {
   horarios: Clock,
   evento: Calendar,
   articulo: Newspaper,
+  misa_especial: Calendar,
 };
 
 function datosDe(s: Solicitud): Record<string, unknown> {
@@ -64,6 +65,12 @@ type Copia = {
 export function copiaAprobar(s: Solicitud): Copia {
   const nombre = nombreSolicitud(s);
   const recurso = recursoDe(s);
+  if (recurso === "misa_especial") {
+    const quitar = datosDe(s).accion === "eliminar";
+    return quitar
+      ? { boton: "Aprobar", titulo: "Quitar misa especial", confirmar: "Quitar", peligro: true, mensaje: `Se va a quitar la misa especial de ${s.lugares?.nombre ?? "la capilla"}.` }
+      : { boton: "Aprobar", titulo: "Publicar misa especial", confirmar: "Publicar", peligro: false, mensaje: `La misa se publica en la ficha de ${s.lugares?.nombre ?? "la capilla"} y en la página de Navidad.` };
+  }
   if (recurso === "horarios") {
     const accion = datosDe(s).accion;
     if (accion === "eliminar") {

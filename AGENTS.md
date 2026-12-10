@@ -37,6 +37,7 @@ app/
 │   ├── acerca/page.tsx               # Server Component async: trae stats reales de Supabase
 │   ├── capilla/[slug]/page.tsx        # Detalle de capilla, generateMetadata con og:image
 │   ├── contacto/page.tsx + actions.ts   # Form público de sugerencias/reportes → tabla mensajes
+│   ├── navidad/page.tsx               # "Misas de Nochebuena y Navidad" (ISR): misas_especiales de las fiestas por día y departamento
 │   ├── noticias/page.tsx              # Diario (ISR): portada con notas, "Hoy en la Iglesia" y Agenda (eventos)
 │   ├── noticias/[slug]/page.tsx       # Nota completa (Markdown, JSON-LD NewsArticle)
 │   ├── eventos/[slug]/page.tsx        # Detalle de una actividad de la Agenda. /eventos redirige a /noticias#agenda
@@ -81,7 +82,7 @@ lib/
 ├── eventos-tipos.ts, departamentos.ts, date-dmy.ts, ics.ts
 └── *.test.ts
 scripts/catholic-mass-times/        # Bot que lee la app Catholic Mass Times (BlueStacks + adb) y carga horarios — ver su README
-supabase/migrations/                 # Historial numerado 001–035. Ver advertencia — no es 100% fiel a la BD viva.
+supabase/migrations/                 # Historial numerado 001–036. Ver advertencia — no es 100% fiel a la BD viva.
 proxy.ts                             # Gate de sesión server-side para /admin/* (Next 16 "Proxy", ex-middleware)
 ```
 
@@ -104,6 +105,8 @@ Los nombres de rol en la BD son `super_admin` / `admin_departamento` / `editor` 
 - **`mensajes`** — sugerencias y reportes de error enviados desde `/contacto` (anon puede insertar). `tipo` (enum: `sugerencia`/`error_horario`), `estado` (enum: `nuevo`/`leido`/`respondido`), `nombre`/`telefono`/`email` (nullable, puede ser anónimo), `lugar_id` nullable, `lugar_nombre`, `departamento`, `notas_internas`, `leido_por`.
 - **`solicitudes`** — `tipo` (`alta`/`baja`/`edicion`, CHECK), `estado` (`pendiente`/`aprobada`/`rechazada`, CHECK), `lugar_id` **nullable** (NULL en las de tipo `alta`, la capilla todavía no existe), `datos_propuestos` (jsonb — shape variable: campos completos de capilla para altas/ediciones de capilla, o `{ accion, horario/horario_id/datos }` para ediciones de horarios sueltos, distinguido por `campo_editado === "horarios"`; los campos del evento o de la nota cuando `campo_editado` es `"evento"` o `"articulo"`, con `evento_id`/`articulo_id` en ediciones y bajas), `campo_editado`, `motivo`, `motivo_rechazo`, `revisado_por`, `solicitado_por`.
 
+- **`misas_especiales`** — misas con fecha puntual (migración 036): `lugar_id`, `fecha`, `hora`, `celebracion` ("Nochebuena", "Navidad"…), `tipo_actividad`, `observacion`. Aparte de `horarios` a propósito: no entra en "próxima misa" ni en temporadas. Se cargan en `/admin/capillas/[id]/horarios` (editores proponen vía `solicitudes` con `campo_editado === "misa_especial"`) y se muestran en `/navidad` y en la ficha. Lógica en `lib/misas-especiales.ts`.
+
 - **`ajustes_sitio`** — tabla de una sola fila (`id` boolean, siempre `true`) con ajustes globales. `color_liturgico` (`auto`/`verde`/`morado`/`rosa`/`rojo`/`blanco`, CHECK), `actualizado_por`, `updated_at`. Lectura pública (la lee el root layout con el cliente anon); solo escribe `app/admin/liturgia/actions.ts` con `supabaseAdmin`.
 
 - **`articulos`** — notas del diario (migración 029). `slug` (auto por trigger `set_articulo_slug`), `titulo`, `bajada`, `cuerpo` (Markdown), `seccion` (`noticia`/`reflexion`/`liturgia`, CHECK), `imagen_url` (bucket `imagenes_capillas`, prefijo `noticias/`), `autor`, `fuente_url`, `departamento` (NULL = toda la arquidiócesis, solo super_admin), `destacado`, `publicado`, `publicado_at` (se fija al publicar por primera vez), `creado_por`. La RLS pública solo deja leer lo publicado; el panel lee borradores con `supabaseAdmin`.
@@ -119,7 +122,7 @@ RLS habilitada en las 8 tablas. La policy de `SELECT` de `lugares` deja leer tam
 - `is_super_admin()` — función `SECURITY DEFINER` en `public` (no en `auth`). Existe para evitar recursión infinita de RLS en policies de `perfiles`. Si necesitás otro chequeo de rol dentro de una policy de la misma tabla, agregalo como función `SECURITY DEFINER`, no como subquery directa.
 - No existe ningún RPC de tipo "get_lugar_detalle" — el detalle de capilla se resuelve con un `select()` directo contra `lugares`/`horarios` desde el Server Component.
 
-## Migraciones aplicadas (001–035)
+## Migraciones aplicadas (001–036)
 
 | # | Propósito |
 |---|---|
@@ -158,6 +161,7 @@ RLS habilitada en las 8 tablas. La policy de `SELECT` de `lugares` deja leer tam
 | 033 | Temporada automática: `temporada_actual` pasa a ser una excepción forzada desde el panel (NULL = automática por fecha) y se limpian todos los valores |
 | 034 | Borra de `notas_horarios` las notas automáticas de la carga de Catholic Mass Times (la nota es para los voluntarios; copia local en `scripts/catholic-mass-times/datos/`) |
 | 035 | `solicitudes.lugar_id` pasa de `ON DELETE CASCADE` a `ON DELETE SET NULL`: las bajas aprobadas quedan en el historial (nombre y departamento en `datos_propuestos`). Aplicar a mano en el SQL Editor |
+| 036 | Tabla `misas_especiales` (misas con fecha puntual: Nochebuena, Navidad, Fin de año…), lectura pública. Aplicar a mano en el SQL Editor |
 
 ## Convenciones obligatorias
 
@@ -194,7 +198,7 @@ Ningún archivo `"use client"` debe importar `supabase-admin` — rompería el b
 
 **Color litúrgico** — la familia `--color-primary-*` (y `--color-marcador`, para los marcadores del mapa) cambia según el atributo `data-liturgia` de `<html>`: `verde` (Tiempo Ordinario, la paleta base), `morado`, `rosa`, `rojo` y `blanco` (que se ve dorado). Lo fija un script inline en `app/layout.tsx` con el calendario de `lib/tiempo-liturgico.ts` (en el navegador, no en el servidor, porque las páginas públicas salen de caché), salvo que un super_admin lo fuerce desde `/admin/liturgia`. Ningún componente nuevo debe hardcodear el verde: usar `primary` (o `marcador` donde el fondo es siempre claro, como el popup de Leaflet). Las paletas nuevas o ajustadas tienen que mantener contraste ≥ 4.5:1 en light y dark. Manifest, og:image y el badge de Cáritas quedan verdes a propósito: son la marca.
 
-**Migraciones SQL** — usar el prefijo numérico siguiente en `supabase/migrations/` (van por 035). Escribirlas de forma idempotente cuando se pueda (`ADD COLUMN IF NOT EXISTS`, `DROP POLICY IF EXISTS`). Aplicar contra la BD real vía MCP de Supabase, no solo dejarlas en el repo — **el repo y la BD viva ya se desincronizaron una vez** (ver advertencia).
+**Migraciones SQL** — usar el prefijo numérico siguiente en `supabase/migrations/` (van por 036). Escribirlas de forma idempotente cuando se pueda (`ADD COLUMN IF NOT EXISTS`, `DROP POLICY IF EXISTS`). Aplicar contra la BD real vía MCP de Supabase, no solo dejarlas en el repo — **el repo y la BD viva ya se desincronizaron una vez** (ver advertencia).
 
 **`proxy.ts`** — único gate de sesión real para `/admin/*`. Nunca crear `middleware.ts` en paralelo (no es una convención válida en Next 16, sería un archivo muerto).
 
@@ -253,7 +257,7 @@ Son genéricos y no conocen las particularidades de este repo. Cuando se invoque
 ## Lo que NO tocar sin mostrar el SQL/diff primero
 
 - **RLS policies** — no reescribir por intuición. Antes de tocar una policy, consultar `pg_policies` vía MCP para ver el estado real (el repo puede no coincidir con la BD viva) y mostrar el SQL al usuario antes de aplicarlo.
-- **Migraciones ya aplicadas** (001–035) — no editarlas retroactivamente; agregar una nueva con el número siguiente.
+- **Migraciones ya aplicadas** (001–036) — no editarlas retroactivamente; agregar una nueva con el número siguiente.
 - **`proxy.ts`** — es la única capa de gate de sesión real para `/admin/*`. No crear `middleware.ts` en paralelo.
 - **Tokens de diseño** (`app/globals.css`, `pantallas/DESIGN.md`, `pantallas/DESIGNdark.md`) — paleta "Warm Organic" sage green, no introducir colores fuera de las variables `--color-*` existentes.
 - **`SUPABASE_SERVICE_ROLE_KEY`** — solo en `lib/supabase-admin.ts`. Si algo parece necesitar la service role desde el cliente, la solución es una Server Action, no exponer la key.

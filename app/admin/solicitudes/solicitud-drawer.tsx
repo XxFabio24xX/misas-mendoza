@@ -5,6 +5,7 @@ import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { ArrowRight, Check, X } from "lucide-react";
 import { ETIQUETAS_CAMPOS_CAPILLA, camposCambiados } from "@/lib/capilla-campos";
+import { fechaLarga } from "@/lib/misas-especiales";
 import { DIAS_SEMANA } from "@/lib/misas-utils";
 import { tipoEventoColor, tipoEventoLabel } from "@/lib/eventos-tipos";
 import { SECCION_ETIQUETA, esSeccion } from "@/lib/noticias";
@@ -230,6 +231,24 @@ const ACCION_LABELS: Record<string, string> = {
   editar: "Editar horario",
   eliminar: "Eliminar horario",
 };
+
+// --- Caso 2b: misa especial con fecha (campo_editado === "misa_especial") ---
+function DetalleMisaEspecial({ datos }: { datos: Record<string, unknown> }) {
+  const quitar = datos.accion === "eliminar";
+  const m = ((quitar ? datos.misa_previa : datos.misa) ?? {}) as Record<string, unknown>;
+  const fecha = texto(m.fecha);
+  return (
+    <dl className="space-y-4">
+      <Campo label="Acción">{quitar ? "Quitar misa especial" : "Agregar misa especial"}</Campo>
+      <Campo label="Celebración">{texto(m.celebracion) ?? "—"}</Campo>
+      <Campo label="Fecha y hora">
+        {fecha ? fechaLarga(fecha) : "—"} · {texto(m.hora)?.slice(0, 5) ?? "—"} hs
+        {texto(m.tipo_actividad) && m.tipo_actividad !== "Misa" ? ` · ${m.tipo_actividad as string}` : ""}
+      </Campo>
+      {texto(m.observacion) && <Campo label="Observación">{m.observacion as string}</Campo>}
+    </dl>
+  );
+}
 
 function DetalleHorarioSuelto({ datos }: { datos: Record<string, unknown> }) {
   const accion = texto(datos.accion);
@@ -470,6 +489,8 @@ export function SolicitudDrawer({
               <p className="text-sm text-on-surface-variant">
                 No hay datos adicionales para esta solicitud.
               </p>
+            ) : solicitud.campo_editado === "misa_especial" ? (
+              <DetalleMisaEspecial datos={datos} />
             ) : solicitud.campo_editado === "horarios" ? (
               <DetalleHorarioSuelto datos={datos} />
             ) : solicitud.campo_editado === "evento" ? (

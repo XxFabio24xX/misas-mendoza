@@ -36,6 +36,7 @@ import { FilterChip } from "@/app/components/filter-chip";
 import { FiltrosDiaHorario } from "@/app/components/filtros-dia-horario";
 import { CandleLoader } from "@/app/components/candle-loader";
 import { AvisoVerificacion } from "@/app/components/aviso-verificacion";
+import { AvisoNavidad } from "@/app/components/aviso-navidad";
 
 type Lugar = {
   id: string;
@@ -347,6 +348,7 @@ function HomeContent() {
   return (
     <div className="mx-auto max-w-280 space-y-8 px-4 pt-8 md:px-6">
       {/* Aviso de verificación: fijo y cerrable (antes era un texto que se desplazaba). */}
+      <AvisoNavidad />
       <AvisoVerificacion />
 
       {/* Search + Filtros: alineados al mismo eje izquierdo que la grilla */}

@@ -11,6 +11,9 @@ import { ShareButton } from "@/app/components/share-button";
 import MapWrapper from "@/app/components/map-wrapper";
 import { EstadoTemporada } from "@/app/components/estado-temporada";
 import { MarcaHoy, ProximaMisa } from "@/app/components/proxima-misa";
+import { MisasEspecialesFicha } from "@/app/components/misas-especiales-ficha";
+import type { MisaEspecial } from "@/lib/misas-especiales";
+import { hoyEnMendoza } from "@/lib/tiempo-liturgico";
 import { ArrowRight, CalendarClock, Clock, Cross as CrossIcon, HandHeart, Info, MapPin, MessageSquare, Navigation, Snowflake, Sun } from "lucide-react";
 import { descripcionPublica } from "@/lib/capilla-campos";
 import { notFound, permanentRedirect } from "next/navigation";
@@ -244,6 +247,18 @@ export default async function CapillaPage({
 
   const horarios = (horariosRes.data ?? []) as Horario[];
 
+  // Misas con fecha puntual (migración 036). Se traen desde ayer: las que ya
+  // pasaron las termina de ocultar el navegador (la página sale de caché).
+  const ayer = new Date(Date.parse(`${hoyEnMendoza()}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  const { data: especialesData } = await supabasePublic
+    .from("misas_especiales")
+    .select("id, lugar_id, fecha, hora, celebracion, tipo_actividad, observacion")
+    .eq("lugar_id", lugar.id)
+    .gte("fecha", ayer)
+    .order("fecha")
+    .order("hora");
+  const especiales = (especialesData ?? []) as MisaEspecial[];
+
   // Group by temporada
   const byTemporada = new Map<string, Horario[]>();
   for (const h of horarios) {
@@ -442,6 +457,8 @@ export default async function CapillaPage({
                 </p>
               </section>
             )}
+
+            <MisasEspecialesFicha misas={especiales} />
 
             {horarios.length > 0 && (
               <ProximaMisa
