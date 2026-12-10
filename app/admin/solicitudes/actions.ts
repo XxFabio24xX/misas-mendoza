@@ -358,6 +358,23 @@ export async function aprobarSolicitudEdicion(solicitudId: string) {
 
     if (solicitud.campo_editado === "horarios") {
       await aplicarSolicitudHorario(datos);
+    } else if (solicitud.campo_editado === "misa_especial") {
+      // Misa con fecha puntual (Navidad…), migración 036.
+      if (datos.accion === "agregar") {
+        const { error } = await supabaseAdmin.from("misas_especiales").insert(datos.misa as Record<string, unknown>);
+        if (error) throw new Error(error.message);
+      } else if (datos.accion === "eliminar") {
+        const { data, error } = await supabaseAdmin
+          .from("misas_especiales")
+          .delete()
+          .eq("id", datos.misa_id as string)
+          .select("id");
+        if (error) throw new Error(error.message);
+        if (!data?.length) throw new ErrorUsuario("Esa misa ya no existe: alguien la quitó antes. Rechazá la solicitud.");
+      } else {
+        throw new ErrorUsuario("Acción de misa especial desconocida.");
+      }
+      revalidatePath("/navidad");
     } else if (solicitud.campo_editado === "evento") {
       const { error } = await supabaseAdmin
         .from("eventos")

@@ -536,3 +536,96 @@ export async function editarHorario(
     revalidatePath("/(public)/capillas/[departamento]", "page");
   });
 }
+
+// ── Misas especiales con fecha (Nochebuena, Navidad, Fin de año…) ──────────
+// Tabla misas_especiales (migración 036). Se muestran en /navidad y en la ficha.
+
+function leerMisaEspecialForm(formData: FormData) {
+  const fecha = ((formData.get("fecha") as string | null) ?? "").trim();
+  const hora = ((formData.get("hora") as string | null) ?? "").trim().slice(0, 5);
+  const celebracion = ((formData.get("celebracion") as string | null) ?? "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || Number.isNaN(Date.parse(`${fecha}T00:00:00Z`))) {
+    throw new ErrorUsuario("Elegí la fecha de la misa.");
+  }
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(hora)) throw new ErrorUsuario("La hora no es válida.");
+  if (celebracion.length < 2 || celebracion.length > 80) {
+    throw new ErrorUsuario("Escribí qué se celebra (por ejemplo, Nochebuena).");
+  }
+  const observacion = ((formData.get("observacion") as string | null) ?? "").trim().slice(0, 300) || null;
+  return {
+    fecha,
+    hora,
+    celebracion,
+    tipo_actividad: ((formData.get("tipo_actividad") as string | null) ?? "").trim() || "Misa",
+    observacion,
+  };
+}
+
+function revalidarMisasEspeciales(lugarId: string) {
+  revalidatePath(`/admin/capillas/${lugarId}/horarios`);
+  revalidatePath("/navidad");
+  revalidatePath("/(public)/capilla/[slug]", "page");
+}
+
+export async function agregarMisaEspecial(lugarId: string, formData: FormData) {
+  return ejecutar(async () => {
+    const perfil = await requirePerfil();
+    const departamento = await getLugarDepartamento(lugarId);
+    if (!departamento) throw new ErrorUsuario("La capilla no existe.");
+    assertDepartamentoAccess(perfil, departamento);
+    const misa = { lugar_id: lugarId, ...leerMisaEspecialForm(formData) };
+
+    if (perfil.rol === "editor") {
+      const { error } = await supabaseAdmin.from("solicitudes").insert({
+        tipo: "edicion",
+        estado: "pendiente",
+        solicitado_por: perfil.id,
+        lugar_id: lugarId,
+        campo_editado: "misa_especial",
+        motivo: `Propuesta de misa especial: ${misa.celebracion}`,
+        datos_propuestos: { accion: "agregar", misa },
+      });
+      if (error) throw new Error(error.message);
+      revalidatePath("/admin/solicitudes");
+      return { solicitud: true as const };
+    }
+
+    const { error } = await supabaseAdmin.from("misas_especiales").insert(misa);
+    if (error) throw new Error(error.message);
+    revalidarMisasEspeciales(lugarId);
+  });
+}
+
+export async function eliminarMisaEspecial(misaId: string) {
+  return ejecutar(async () => {
+    const perfil = await requirePerfil();
+    const { data: misa } = await supabaseAdmin
+      .from("misas_especiales")
+      .select("lugar_id, fecha, hora, celebracion, tipo_actividad, observacion")
+      .eq("id", misaId)
+      .maybeSingle();
+    if (!misa) throw new ErrorUsuario("Esa misa ya no existe.");
+    const departamento = await getLugarDepartamento(misa.lugar_id);
+    if (!departamento) throw new ErrorUsuario("La capilla no existe.");
+    assertDepartamentoAccess(perfil, departamento);
+
+    if (perfil.rol === "editor") {
+      const { error } = await supabaseAdmin.from("solicitudes").insert({
+        tipo: "edicion",
+        estado: "pendiente",
+        solicitado_por: perfil.id,
+        lugar_id: misa.lugar_id,
+        campo_editado: "misa_especial",
+        motivo: `Pedido para quitar la misa de ${misa.celebracion}`,
+        datos_propuestos: { accion: "eliminar", misa_id: misaId, misa_previa: misa },
+      });
+      if (error) throw new Error(error.message);
+      revalidatePath("/admin/solicitudes");
+      return { solicitud: true as const };
+    }
+
+    const { error } = await supabaseAdmin.from("misas_especiales").delete().eq("id", misaId);
+    if (error) throw new Error(error.message);
+    revalidarMisasEspeciales(misa.lugar_id);
+  });
+}

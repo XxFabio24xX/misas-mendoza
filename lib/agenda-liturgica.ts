@@ -134,8 +134,8 @@ function avisosDelAño(año: number): AvisoLiturgico[] {
       desde: `${año}-12-17`,
       hasta: `${año}-12-25`,
       color: "blanco",
-      slug: "navidad",
-      href: "/",
+      // A la página con los horarios de Nochebuena y Navidad, no a la nota.
+      href: "/navidad",
     },
   ];
 }

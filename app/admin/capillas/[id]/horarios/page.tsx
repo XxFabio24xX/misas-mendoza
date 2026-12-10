@@ -10,6 +10,7 @@ import { agregarHorario, editarHorario, eliminarHorario, setTemporadaActual } fr
 import { Breadcrumb } from "@/app/admin/components/breadcrumb";
 import { CandleLoader } from "@/app/components/candle-loader";
 import ConfirmDialog from "@/app/components/confirm-dialog";
+import { MisasEspeciales } from "./misas-especiales";
 import { exigirOk } from "@/lib/resultado";
 
 const sinSuscripcion = () => () => {};
@@ -845,6 +846,8 @@ export default function HorariosPage() {
           </button>
         )}
       </section>
+
+      <MisasEspeciales lugarId={id} esEditor={esEditor} />
 
       <ConfirmDialog
         open={horarioAEliminar !== null}

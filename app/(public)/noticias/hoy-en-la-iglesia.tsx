@@ -57,7 +57,7 @@ export function HoyEnLaIglesia({ slugsLiturgia }: { slugsLiturgia: string[] }) {
                     href={href}
                     className="mt-2 inline-flex items-center gap-0.5 text-sm font-medium text-primary hover:underline"
                   >
-                    {href === "/" ? "Buscar horarios de misa" : "Leer más"}
+                    {href === "/" ? "Buscar horarios de misa" : href === "/navidad" ? "Ver misas de Navidad" : "Leer más"}
                     <ChevronRight className="h-4 w-4" />
                   </Link>
                 )}
