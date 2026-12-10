@@ -66,3 +66,14 @@ export function aplicarCambios(
   }
   return final;
 }
+
+/**
+ * La descripción tal como se publica en la ficha: sin el aviso interno
+ * "Ubicación aproximada…" que dejó la carga de capillas ocultas (migración 030),
+ * que algunas conservan si se activaron desde Editar en vez de Revisar ocultas.
+ * Devuelve null si no queda texto.
+ */
+export function descripcionPublica(descripcion: string | null | undefined): string | null {
+  const limpia = (descripcion ?? "").replace(/\s*Ubicación aproximada[^]*$/, "").trim();
+  return limpia || null;
+}

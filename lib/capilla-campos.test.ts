@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aplicarCambios, camposCambiados } from "./capilla-campos";
+import { aplicarCambios, camposCambiados, descripcionPublica } from "./capilla-campos";
 
 const actual = {
   nombre: "Parroquia San José",
@@ -45,5 +45,23 @@ describe("aplicarCambios", () => {
 
   it("sin _cambios (solicitudes viejas) aplica todo lo propuesto", () => {
     expect(aplicarCambios(actual, { ...actual, nombre: "Otro" })).toMatchObject({ nombre: "Otro" });
+  });
+});
+
+describe("descripcionPublica", () => {
+  it("saca el aviso interno de ubicación aproximada", () => {
+    expect(
+      descripcionPublica("Capilla de la parroquia Nuestra Señora de la Candelaria. Ubicación aproximada (aprox. (calle)): revisar el pin en el mapa, cargar horarios y activarla."),
+    ).toBe("Capilla de la parroquia Nuestra Señora de la Candelaria.");
+  });
+
+  it("deja intacta una descripción normal, con sus saltos de línea", () => {
+    expect(descripcionPublica("Adoración: lunes a viernes\nConfesiones: 18:30")).toBe("Adoración: lunes a viernes\nConfesiones: 18:30");
+  });
+
+  it("devuelve null si no queda texto", () => {
+    expect(descripcionPublica("  ")).toBeNull();
+    expect(descripcionPublica(null)).toBeNull();
+    expect(descripcionPublica("Ubicación aproximada: revisar el pin.")).toBeNull();
   });
 });

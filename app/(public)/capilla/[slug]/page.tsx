@@ -11,7 +11,8 @@ import { ShareButton } from "@/app/components/share-button";
 import MapWrapper from "@/app/components/map-wrapper";
 import { EstadoTemporada } from "@/app/components/estado-temporada";
 import { MarcaHoy, ProximaMisa } from "@/app/components/proxima-misa";
-import { ArrowRight, CalendarClock, Clock, Cross as CrossIcon, HandHeart, MapPin, MessageSquare, Navigation, Snowflake, Sun } from "lucide-react";
+import { ArrowRight, CalendarClock, Clock, Cross as CrossIcon, HandHeart, Info, MapPin, MessageSquare, Navigation, Snowflake, Sun } from "lucide-react";
+import { descripcionPublica } from "@/lib/capilla-campos";
 import { notFound, permanentRedirect } from "next/navigation";
 
 type Lugar = {
@@ -229,6 +230,7 @@ export default async function CapillaPage({
   const lugar = await getLugarBySlug(slug);
   if (!lugar) notFound();
   const foto = fotoPropia(lugar.imagen_url);
+  const descripcion = descripcionPublica(lugar.descripcion);
 
   const horariosRes = await supabasePublic
     .from("horarios")
@@ -258,7 +260,7 @@ export default async function CapillaPage({
     "@type": "CatholicChurch",
     name: lugar.nombre,
     description:
-      lugar.descripcion ??
+      descripcion ??
       `${lugar.tipo === "parroquia" ? "Parroquia" : lugar.tipo === "santuario" ? "Santuario" : "Capilla"} ubicada en ${lugar.departamento}, Mendoza`,
     address: {
       "@type": "PostalAddress",
@@ -404,6 +406,20 @@ export default async function CapillaPage({
                   Confesiones disponibles
                 </p>
               </div>
+            )}
+
+            {/* Información que carga la parroquia o un voluntario: confesiones,
+                adoración, catequesis, a qué parroquia pertenece… */}
+            {descripcion && (
+              <section aria-labelledby="titulo-info" className="mt-6 rounded-xl border border-outline-variant/50 bg-surface-container-low p-4">
+                <h2 id="titulo-info" className="flex items-center gap-2 text-sm font-semibold text-on-surface">
+                  <Info className="h-4 w-4 text-primary" aria-hidden="true" />
+                  Información
+                </h2>
+                <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-on-surface-variant">
+                  {descripcion}
+                </p>
+              </section>
             )}
 
             {horarios.length === 0 && (

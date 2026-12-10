@@ -260,12 +260,13 @@ export default function NuevaCapillaPage() {
         </section>
 
         <section className="rounded-xl bg-surface-container p-5 shadow-[0_4px_16px_rgba(118,146,131,0.06)]">
-          <h2 className="mb-4 text-base font-semibold text-on-surface">Descripción</h2>
+          <h2 className="mb-4 text-base font-semibold text-on-surface">Información y foto</h2>
           <div className="grid gap-5">
             <div>
-              <label htmlFor="descripcion" className="text-sm font-medium text-on-surface">Descripción <span className="text-on-surface-variant font-normal">(opcional)</span></label>
-              <textarea id="descripcion" name="descripcion" rows={3}
-                placeholder="Breve descripción de la capilla..."
+              <label htmlFor="descripcion" className="text-sm font-medium text-on-surface">Información para los visitantes</label>
+              <p className="mt-0.5 text-xs text-on-surface-variant">Se muestra en la ficha de la capilla. Por ejemplo: horarios de confesiones o de adoración, catequesis, grupos, a qué parroquia pertenece.</p>
+              <textarea id="descripcion" name="descripcion" rows={4}
+                placeholder="Ej: Confesiones 30 minutos antes de cada misa. Adoración: jueves de 18 a 19."
                 className="mt-1.5 block w-full rounded-lg border border-outline-variant bg-surface-container-low px-4 py-2.5 text-sm text-on-surface outline-none transition-colors placeholder:text-on-surface-variant/50 focus:border-primary resize-y"
               />
             </div>
