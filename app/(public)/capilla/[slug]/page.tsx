@@ -17,6 +17,7 @@ import type { MisaEspecial } from "@/lib/misas-especiales";
 import { hoyEnMendoza } from "@/lib/tiempo-liturgico";
 import { ArrowRight, CalendarClock, Clock, Cross as CrossIcon, HandHeart, Info, MapPin, MessageSquare, Navigation, Snowflake, Sun } from "lucide-react";
 import { descripcionPublica } from "@/lib/capilla-campos";
+import { DEPARTAMENTOS, slugDepartamento } from "@/lib/departamentos";
 import { notFound, permanentRedirect } from "next/navigation";
 
 type Lugar = {
@@ -312,6 +313,28 @@ export default async function CapillaPage({
 
   // dia_semana == null son horarios mensuales fijos (dia_mes): no tienen
   // un día de la semana fijo, así que quedan fuera de openingHoursSpecification.
+  // Solo los departamentos habilitados tienen página propia (/capillas/<depto>).
+  const urlDepartamento = (DEPARTAMENTOS as readonly string[]).includes(lugar.departamento)
+    ? `/capillas/${slugDepartamento(lugar.departamento)}`
+    : null;
+  const migas = [
+    { nombre: "Inicio", url: "/" },
+    { nombre: "Capillas", url: "/capillas" },
+    ...(urlDepartamento ? [{ nombre: lugar.departamento, url: urlDepartamento }] : []),
+    { nombre: lugar.nombre, url: `/capilla/${lugar.slug}` },
+  ];
+
+  const breadcrumbLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: migas.map((m, i) => ({
+      "@type": "ListItem",
+      position: i + 1,
+      name: m.nombre,
+      item: m.url === "/" ? SITE_URL : `${SITE_URL}${m.url}`,
+    })),
+  };
+
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "CatholicChurch",
@@ -380,10 +403,26 @@ export default async function CapillaPage({
       <div className="mx-auto max-w-280 px-5 py-6 md:px-6 md:py-8">
         <div className="lg:grid lg:grid-cols-3 lg:gap-8">
           <div className="lg:col-span-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-block rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
-                {lugar.departamento}
-              </span>
+            <nav aria-label="Ruta" className="text-xs text-on-surface-variant">
+              <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                {migas.slice(0, -1).map((m, i) => (
+                  <li key={m.url} className="flex items-center gap-1.5">
+                    {i > 0 && <span aria-hidden="true">/</span>}
+                    <Link href={m.url} className="hover:text-primary hover:underline">
+                      {m.nombre}
+                    </Link>
+                  </li>
+                ))}
+                {/* En celular el nombre ya está en el título de abajo: se omite
+                    para que la ruta entre en una línea. */}
+                <li aria-current="page" className="hidden min-w-0 items-center gap-1.5 text-on-surface sm:flex">
+                  <span aria-hidden="true">/</span>
+                  <span className="max-w-xs truncate">{lugar.nombre}</span>
+                </li>
+              </ol>
+            </nav>
+
+            <div className="mt-3 flex flex-wrap items-center gap-2 empty:hidden">
 
               {lugar.estado_verificacion === "verificada" && (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
@@ -671,6 +710,10 @@ export default async function CapillaPage({
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd).replace(/</g, "\\u003c") }}
       />
     </div>
   );
