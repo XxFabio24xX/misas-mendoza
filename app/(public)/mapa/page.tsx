@@ -87,6 +87,8 @@ export default async function MapaPage({
       <div className="pointer-events-none absolute right-4 top-4 z-1000">
         <Link
           href={volverHref}
+          // Con filtros es /?dia=…: una variante de la home que Google no necesita rastrear.
+          rel={volverHref === "/" ? undefined : "nofollow"}
           className="ambient-shadow pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-surface-container/90 px-4 py-2 text-sm font-medium text-on-surface backdrop-blur-sm transition-colors hover:bg-surface-container"
         >
           <List className="h-4 w-4" />

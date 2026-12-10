@@ -216,12 +216,15 @@ export default async function CapillaPage({
 }) {
   const { slug } = await params;
 
-  // Links viejos con UUID: redirigir permanentemente a la URL con slug.
+  // Links viejos con UUID: redirigir permanentemente a la URL con slug, solo si
+  // la capilla está visible. Si está oculta, la ficha da 404 y redirigir ahí es
+  // un "Error de redirección" para Google: mejor el 404 directo.
   if (UUID_RE.test(slug)) {
     const { data } = await supabasePublic
       .from("lugares")
       .select("slug")
       .eq("id", slug)
+      .eq("activo", true)
       .maybeSingle();
     if (!data?.slug) notFound();
     permanentRedirect(`/capilla/${data.slug}`);
@@ -584,6 +587,9 @@ export default async function CapillaPage({
                   </p>
                   <Link
                     href={`/contacto?tipo=error_horario&capilla=${encodeURIComponent(lugar.nombre)}&depto=${encodeURIComponent(lugar.departamento)}`}
+                    // Una URL distinta por capilla, todas con canónica /contacto:
+                    // nofollow para que Google no las rastree una por una.
+                    rel="nofollow"
                     className="mt-3 inline-flex items-center gap-1.5
                                text-sm font-medium text-primary
                                hover:underline"
