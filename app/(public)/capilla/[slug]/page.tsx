@@ -12,6 +12,7 @@ import MapWrapper from "@/app/components/map-wrapper";
 import { EstadoTemporada } from "@/app/components/estado-temporada";
 import { MarcaHoy, ProximaMisa } from "@/app/components/proxima-misa";
 import { MisasEspecialesFicha } from "@/app/components/misas-especiales-ficha";
+import { CapillasCercanas, type CapillaCercana } from "@/app/components/capillas-cercanas";
 import type { MisaEspecial } from "@/lib/misas-especiales";
 import { hoyEnMendoza } from "@/lib/tiempo-liturgico";
 import { ArrowRight, CalendarClock, Clock, Cross as CrossIcon, HandHeart, Info, MapPin, MessageSquare, Navigation, Snowflake, Sun } from "lucide-react";
@@ -184,6 +185,42 @@ const getLugarBySlug = cache(async (slug: string): Promise<Lugar | null> => {
   return (data as unknown as Lugar) ?? null;
 });
 
+/** Cuántas capillas cercanas mostrar y hasta qué distancia buscarlas. */
+const CERCANAS_MAX = 4;
+const CERCANAS_RADIO_KM = 15;
+
+/**
+ * Las capillas visibles más cercanas que tienen misas cargadas (una sin
+ * horarios no ayuda a quien busca otra opción), con sus horarios de misa.
+ */
+async function getCapillasCercanas(lugar: Lugar): Promise<CapillaCercana[]> {
+  if (lugar.lat == null || lugar.lng == null) return [];
+  const { data: cerca, error } = await supabasePublic.rpc("get_lugares_cercanos", {
+    user_lat: lugar.lat,
+    user_lng: lugar.lng,
+    radio_km: CERCANAS_RADIO_KM,
+  });
+  if (error) {
+    console.error("[ficha] capillas cercanas:", error.message);
+    return [];
+  }
+  type Fila = Omit<CapillaCercana, "horarios">;
+  // Unas cuantas de más: las que no tienen misas se descartan abajo.
+  const candidatas = ((cerca ?? []) as Fila[]).filter((c) => c.id !== lugar.id && c.slug).slice(0, 12);
+  if (candidatas.length === 0) return [];
+
+  const { data: hs } = await supabasePublic
+    .from("horarios")
+    .select("lugar_id, dia_semana, dia_mes, hora, temporada, reemplaza_dia, tipo_actividad")
+    .in("lugar_id", candidatas.map((c) => c.id));
+  const misas = (hs ?? []).filter((h) => (h.tipo_actividad ?? "Misa") === "Misa");
+
+  return candidatas
+    .map((c) => ({ ...c, horarios: misas.filter((h) => h.lugar_id === c.id) }))
+    .filter((c) => c.horarios.length > 0)
+    .slice(0, CERCANAS_MAX);
+}
+
 export async function generateMetadata({
   params,
 }: {
@@ -258,6 +295,8 @@ export default async function CapillaPage({
     .order("fecha")
     .order("hora");
   const especiales = (especialesData ?? []) as MisaEspecial[];
+
+  const cercanas = await getCapillasCercanas(lugar);
 
   // Group by temporada
   const byTemporada = new Map<string, Horario[]>();
@@ -455,6 +494,12 @@ export default async function CapillaPage({
                   </Link>{" "}
                   y los cargamos.
                 </p>
+                {cercanas.length > 0 && (
+                  <a href="#cercanas" className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
+                    Ver capillas cercanas con horarios
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </a>
+                )}
               </section>
             )}
 
@@ -589,6 +634,8 @@ export default async function CapillaPage({
           </div>
 
           <div className="lg:col-span-2">
+            <CapillasCercanas capillas={cercanas} />
+
             <div className="mt-8 rounded-2xl bg-surface-container-high p-6">
               <div className="flex items-start gap-3">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center
