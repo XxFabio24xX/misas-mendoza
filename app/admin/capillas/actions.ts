@@ -183,7 +183,8 @@ export async function crearCapilla(formData: FormData) {
     revalidatePath("/admin");
     revalidatePath("/");
     revalidatePath("/mapa");
-    revalidatePath("/capillas", "layout");
+    revalidatePath("/capillas");
+    revalidatePath("/(public)/capillas/[departamento]", "page");
     redirect("/admin/capillas?guardado=alta");
   });
 }
@@ -259,10 +260,11 @@ export async function actualizarCapilla(id: string, formData: FormData) {
 
     revalidatePath("/admin/capillas");
     revalidatePath(`/admin/capillas/${id}/editar`);
-    revalidatePath("/capilla/[slug]", "page");
+    revalidatePath("/(public)/capilla/[slug]", "page");
     revalidatePath("/");
     revalidatePath("/mapa");
-    revalidatePath("/capillas", "layout");
+    revalidatePath("/capillas");
+    revalidatePath("/(public)/capillas/[departamento]", "page");
     redirect("/admin/capillas?guardado=edicion");
   });
 }
@@ -287,8 +289,9 @@ export async function eliminarCapilla(id: string) {
     revalidatePath("/admin");
     revalidatePath("/");
     revalidatePath("/mapa");
-    revalidatePath("/capilla/[slug]", "page");
-    revalidatePath("/capillas", "layout");
+    revalidatePath("/(public)/capilla/[slug]", "page");
+    revalidatePath("/capillas");
+    revalidatePath("/(public)/capillas/[departamento]", "page");
   });
 }
 
@@ -335,9 +338,10 @@ export async function setTemporadaActual(
       .eq("id", id);
     if (error) throw new Error(error.message);
 
-    revalidatePath("/capilla/[slug]", "page");
+    revalidatePath("/(public)/capilla/[slug]", "page");
     revalidatePath("/");
-    revalidatePath("/capillas", "layout");
+    revalidatePath("/capillas");
+    revalidatePath("/(public)/capillas/[departamento]", "page");
     revalidatePath("/admin/capillas");
   });
 }
@@ -379,8 +383,9 @@ export async function revisarCapillaOculta(id: string, lat: number, lng: number,
     revalidatePath("/admin");
     revalidatePath("/");
     revalidatePath("/mapa");
-    revalidatePath("/capilla/[slug]", "page");
-    revalidatePath("/capillas", "layout");
+    revalidatePath("/(public)/capilla/[slug]", "page");
+    revalidatePath("/capillas");
+    revalidatePath("/(public)/capillas/[departamento]", "page");
   });
 }
 
@@ -398,8 +403,9 @@ export async function toggleCapillaActiva(id: string, activo: boolean) {
     revalidatePath("/admin/capillas");
     revalidatePath("/");
     revalidatePath("/mapa");
-    revalidatePath("/capilla/[slug]", "page");
-    revalidatePath("/capillas", "layout");
+    revalidatePath("/(public)/capilla/[slug]", "page");
+    revalidatePath("/capillas");
+    revalidatePath("/(public)/capillas/[departamento]", "page");
   });
 }
 
@@ -441,8 +447,9 @@ export async function agregarHorario(lugarId: string, formData: FormData) {
     if (error) throw new Error(error.message);
 
     revalidatePath(`/admin/capillas/${lugarId}/horarios`);
-    revalidatePath("/capilla/[slug]", "page");
-    revalidatePath("/capillas", "layout");
+    revalidatePath("/(public)/capilla/[slug]", "page");
+    revalidatePath("/capillas");
+    revalidatePath("/(public)/capillas/[departamento]", "page");
   });
 }
 
@@ -479,8 +486,9 @@ export async function eliminarHorario(horarioId: string, lugarId: string) {
     if (error) throw new Error(error.message);
 
     revalidatePath(`/admin/capillas/${lugarId}/horarios`);
-    revalidatePath("/capilla/[slug]", "page");
-    revalidatePath("/capillas", "layout");
+    revalidatePath("/(public)/capilla/[slug]", "page");
+    revalidatePath("/capillas");
+    revalidatePath("/(public)/capillas/[departamento]", "page");
   });
 }
 
@@ -523,7 +531,8 @@ export async function editarHorario(
     if (error) throw new Error(error.message);
 
     revalidatePath(`/admin/capillas/${lugarId}/horarios`);
-    revalidatePath("/capilla/[slug]", "page");
-    revalidatePath("/capillas", "layout");
+    revalidatePath("/(public)/capilla/[slug]", "page");
+    revalidatePath("/capillas");
+    revalidatePath("/(public)/capillas/[departamento]", "page");
   });
 }
